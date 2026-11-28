@@ -23,13 +23,19 @@ Using [commitizen cli](https://pypi.org/project/commitizen/) is mandatory.
 
 It is recommended to use a virtual environment to work on this project.
 
-The following sequence of commands creates an environment, activates the environment, and installs project dependencies.
+The following sequence of commands creates an environment, activates the environment, and installs project dependencies updating pinned dependencies:
 
 ```bash
 python3 -m venv ~/path-to-venv; \
   source ~/path-to-venv/bin/activate; \
   uv pip compile requirements.txt --output-file requirements.uv.txt; \
   uv pip sync ./requirements.uv.txt
+```
+
+To install pinned versions skip the `compile` step and use the pre-compiled `requirements.uv.txt` located in the repository:
+
+```bash
+uv pip sync ./requirements.uv.txt
 ```
 
 2. **Environment variables**

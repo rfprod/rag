@@ -19,3 +19,8 @@ OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:4b")
 OLLAMA_ROUTING_MODEL = os.getenv("OLLAMA_ROUTING_MODEL", "qwen3:1.7b")
 OLLAMA_EMBEDDING_MODEL = os.getenv("OLLAMA_EMBEDDING_MODEL", "qwen3-embedding:0.6b")
+
+MAX_TOOL_ROUNDS = 5
+
+MCP_CLIENT_URL = "http://127.0.0.1:8000/mcp/"  # Must match the host and port the server is started on.
+MCP_CONNECT_RETRY_SECONDS = 1.0
