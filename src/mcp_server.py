@@ -2,7 +2,7 @@ import asyncio
 from datetime import datetime
 import os
 
-from mcp.server.mcpserver import MCPServer
+from mcp.server import FastMCP
 
 import app as rag_module
 import skills as skills_module
@@ -27,7 +27,7 @@ class RAGApplicationMCP:
         rag_application: The initialized RAG application that answers queries
             and provides retrievers.
         semaphore: The shared semaphore that limits concurrent RAG calls.
-        mcp: The ``MCPServer`` instance that hosts the registered tools.
+        mcp: The ``FastMCP`` instance that hosts the registered tools.
     """
 
     def __init__(
@@ -56,7 +56,11 @@ class RAGApplicationMCP:
 
         self.router = skill_router_module.SkillRouter(skills=self._skill_names())
 
-        mcp = MCPServer("rag-app")
+        mcp = FastMCP(
+            configuration_module.VECTOR_NAME,
+            streamable_http_path="/",
+            stateless_http=True,
+        )
         self.mcp = mcp
 
         @mcp.tool()
@@ -144,19 +148,29 @@ class RAGApplicationMCP:
 
             Returns:
                 The full text content of the file. If the path resolves outside
-                ``mcp_files/``, an error message is returned instead of the file
-                contents.
+                ``mcp_files/``, does not exist, or is a directory rather than a
+                file, an error message string is returned instead of raising an
+                exception.
 
             Raises:
-                FileNotFoundError: If no file exists at the given path.
-                IsADirectoryError: If the path refers to a directory.
-                UnicodeDecodeError: If the file is not valid UTF-8 text.
+                UnicodeDecodeError: If the file exists but is not valid UTF-8 text.
+                OSError: If the file exists but cannot be opened, for example
+                    because of insufficient permissions.
             """
 
-            base = os.path.abspath("mcp_files")
-            path = os.path.abspath(os.path.join(base, filename))
+            home = os.path.expanduser("~")
+            base = os.path.realpath(os.path.join(home, "mcp_files"))
+            path = os.path.realpath(os.path.join(base, filename))
+
             if not path.startswith(base + os.sep):
                 return f"Error: access outside the {base} folder is not allowed."
+
+            if not os.path.exists(path):
+                return f"Error: {path} does not exist."
+
+            if not os.path.isfile(path):
+                return f"Error: {path} is not a file."
+
             with open(path, encoding="utf-8") as f:
                 return f.read()
 
@@ -248,11 +262,11 @@ class RAGApplicationMCP:
         resolved = await self._resolve_skill(question, skill)
         return await self._guarded(self.rag_application.run, question, resolved)
 
-    def get_mcp(self) -> MCPServer:
+    def get_mcp(self) -> FastMCP:
         """Return the underlying MCP server instance.
 
         Returns:
-            The ``MCPServer`` that hosts this application's tools, for example so
+            The ``FastMCP`` that hosts this application's tools, for example so
             it can be mounted in an ASGI app or run as a standalone server.
         """
 

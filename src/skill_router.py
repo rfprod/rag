@@ -64,4 +64,6 @@ class SkillRouter:
         cleaned = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL)
         answer = cleaned.strip().strip("\"'`.").lower()
 
+        print(f"skill router: {answer}")
+
         return self._lookup.get(answer)

@@ -1,6 +1,8 @@
 import os
 import re
 
+import logging
+
 import subprocess
 import sys
 
@@ -11,12 +13,20 @@ from langchain_ollama import OllamaEmbeddings
 
 from langchain_ollama import ChatOllama
 from langchain_core.vectorstores import VectorStoreRetriever
-from langchain_core.prompts import PromptTemplate
+from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.runnables import RunnableSerializable
+from langchain_core.messages import ToolMessage
+
 
 import skills as skills_module
 import configuration as configuration_module
+
+
+from langchain_core.messages import ToolMessage
+from langchain_mcp_adapters.tools import load_mcp_tools
+
+logger = logging.getLogger(__name__)
 
 
 def skill_filter(skill: str) -> models.Filter:
@@ -88,9 +98,14 @@ class RAGApplication:
         self,
         default_retriever: VectorStoreRetriever,
         scoped_retrievers: dict[str, VectorStoreRetriever],
-        rag_chain: RunnableSerializable[dict[str, str], str],
+        prompt: ChatPromptTemplate,
+        llm: ChatOllama,
     ):
-        """Initialize the application with its retrievers and generation chain.
+        """Initialize the application with its retrievers, prompt, and model.
+
+        Sets up the retrievers used to fetch documents, the chat prompt, and the
+        Ollama model. It also prepares the regular expressions used to strip
+        reasoning blocks from model output.
 
         Args:
             default_retriever: The retriever used for questions that have no
@@ -98,43 +113,113 @@ class RAGApplication:
             scoped_retrievers: Mapping of skill names to retrievers. Should not
                 include a ``"default"`` entry, since the fallback retriever is
                 passed separately as ``default_retriever``.
-            rag_chain: Chain that takes ``{"question": ..., "documents": ...}``
-                and returns the generated answer.
+            prompt: The chat prompt template used to build the model input from
+                the question and retrieved documents.
+            llm: The Ollama chat model that generates the answer.
         """
 
         self.default_retriever = default_retriever
         self.scoped_retrievers = scoped_retrievers
-        self.rag_chain = rag_chain
+        self.prompt = prompt
+        self.llm = llm
+        self.llm_with_tools = None
+        self.tools_by_name = {}
+        self.formatting: dict[str, re.Pattern[str]] = {}
+        self.formatting["THINK_BLOCK"] = re.compile(r"<think>.*?</think>", re.DOTALL)
+        self.formatting["UNCLOSED_THINK"] = re.compile(r"<think>.*\Z", re.DOTALL)
 
-    def run(self, question: str, skill: str | None) -> str:
-        """Answer a question using documents retrieved for the given skill.
+    def _clean_response(self, raw_answer: str) -> str:
+        """Remove reasoning blocks and wrapping quotes from a raw model response.
 
-        The retriever is selected by exact match on ``skill``. If ``skill`` is
-        ``None`` or has no entry in ``scoped_retrievers``, the
-        ``default_retriever`` is used. The text of the retrieved documents is
-        joined with newlines and passed to the RAG chain along with the
-        question.
+        Strips complete ``<think>`` blocks and any unclosed reasoning that was cut
+        off before its closing tag. The remaining text is trimmed of surrounding
+        whitespace. If the whole answer is wrapped in matching quotes or backticks,
+        those are removed too.
 
-        The raw output of the chain is post-processed before it is returned.
-        Any ``<think>...</think>`` blocks are removed, and the remaining text
-        is stripped of surrounding whitespace, double quotes, single quotes,
-        backticks, and periods. The result is then converted to lowercase.
+        Args:
+            raw_answer: The unprocessed response text from the model.
+
+        Returns:
+            The cleaned answer. If either regular expression is missing from
+            ``self.formatting``, the raw answer is returned unchanged.
+        """
+
+        think_block = self.formatting.get("THINK_BLOCK")
+        unclosed_think = self.formatting.get("UNCLOSED_THINK")
+
+        if think_block is None:
+            logger.exception("Regular expression for the THINK_BLOCK is None.")
+            return raw_answer
+
+        if unclosed_think is None:
+            logger.exception("Regular expression for the UNCLOSED_THINK is None.")
+            return raw_answer
+
+        text = think_block.sub("", raw_answer)
+        text = unclosed_think.sub("", text)  # drop reasoning truncated before </think>
+        text = text.strip()
+
+        # Remove quotes only if they wrap the whole answer
+        if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'`":
+            text = text[1:-1].strip()
+
+        return text
+
+    def _content_to_text(self, content: str | list[str | dict]) -> str:
+        """Convert message content into a single plain text string.
+
+        A string is returned unchanged. A list may contain strings and dictionaries.
+        Strings are included as-is. Dictionaries are included only when their "type"
+        is "text", in which case their "text" value is used. Other block types, such
+        as images, are skipped.
+
+        Args:
+            content: A string, or a list of strings and content block dictionaries.
+
+        Returns:
+            The text from all parts joined together with no separator. Returns an
+            empty string for text blocks that have no "text" key.
+        """
+
+        if isinstance(content, str):
+            return content
+
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif block.get("type") == "text":
+                parts.append(str(block.get("text", "")))
+        return "".join(parts)
+
+    async def attach_tools(self, session) -> None:
+        """Load the MCP tools from an initialized session and bind them to the model."""
+        tools = await load_mcp_tools(session)
+        self.tools_by_name = {t.name: t for t in tools}
+        self.llm_with_tools = self.llm.bind_tools(tools)
+
+    async def run(self, question: str, skill: str | None) -> str:
+        """Answer a question using retrieved documents and, if needed, MCP tools.
+
+        The retriever is selected by exact match on ``skill``, falling back to
+        ``default_retriever``. The model may call MCP tools for up to
+        ``MAX_TOOL_ROUNDS`` rounds before giving its final answer. If the tools
+        haven't been attached yet, the plain model is used.
+
+        The final output has any ``<think>...</think>`` blocks removed, is
+        stripped of surrounding whitespace, quotes, backticks, and periods, and
+        is converted to lowercase.
 
         Args:
             question: The user's question.
-            skill: The skill the question relates to, or ``None`` to use the
-                default retriever.
+            skill: The skill the question relates to, or ``None``.
 
         Returns:
-            The cleaned answer generated by the RAG chain, in lowercase.
+            The cleaned answer in lowercase.
 
         Raises:
-            ValueError: If the selected retriever is ``None``. This happens
-                when ``skill`` has no entry in ``scoped_retrievers`` and
-                ``default_retriever`` is ``None``, or when the matching
-                entry is ``None``.
+            ValueError: If the selected retriever is ``None``.
         """
-
         retriever = (
             self.scoped_retrievers.get(skill)
             if skill in self.scoped_retrievers
@@ -146,20 +231,45 @@ class RAGApplication:
                 "Something went wrong. There are no suitable retrievers to serve the request."
             )
 
-        documents = retriever.invoke(question)
+        documents = await retriever.ainvoke(question)
         doc_texts = "\n".join([doc.page_content for doc in documents])
-        raw_answer = self.rag_chain.invoke(
+        messages = self.prompt.invoke(
             {"question": question, "documents": doc_texts}
-        )
-        cleaned_answer = re.sub(r"<think>.*?</think>", "", raw_answer, flags=re.DOTALL)
-        answer = cleaned_answer.strip().strip("\"'`.").lower()
-        return answer
+        ).to_messages()
+
+        model = self.llm_with_tools if self.llm_with_tools is not None else self.llm
+
+        raw_answer: str = ""
+        for _ in range(configuration_module.MAX_TOOL_ROUNDS):
+            ai_message = await model.ainvoke(messages)
+            messages.append(ai_message)
+
+            if not ai_message.tool_calls:
+                raw_answer = self._content_to_text(ai_message.content)
+                break
+
+            for call in ai_message.tool_calls:
+                tool = self.tools_by_name.get(call["name"])
+                if tool is None:
+                    result = f"Error: unknown tool '{call['name']}'."
+                else:
+                    try:
+                        result = await tool.ainvoke(call["args"])
+                    except Exception as exc:
+                        result = f"Error while running the tool: {exc}"
+                messages.append(
+                    ToolMessage(content=str(result), tool_call_id=call["id"])
+                )
+        else:
+            raw_answer = "I couldn't complete the request within the allowed number of tool calls."
+
+        return self._clean_response(raw_answer)
 
 
 rag_application: RAGApplication | None = None
 
 
-def initialize() -> None:
+async def initialize() -> None:
     """Initialize the RAG application and store it in the module-level global.
 
     This function must be called exactly once during application startup, before
@@ -274,26 +384,25 @@ def initialize() -> None:
             f"output {query_size}. Re-index or point `QDRANT_COLLECTION_NAME` at a matching collection."
         )
 
-    prompt = PromptTemplate(
-        template="""You are an assistant for question-answering tasks.
-      Use the following documents to answer the question.
-      If you don't know the answer, just say that you don't know.
-      Use three sentences maximum and keep the answer concise:
-      Question: {question}
-      Documents: {documents}
-      Answer:
-      """,
-        input_variables=["question", "documents"],
+    SYSTEM = (
+        "You are an assistant for question-answering tasks. "
+        "You have tools that can read files. If the user asks about a file, "
+        "call the appropriate tool with the file path before concluding it is unavailable. "
+        "Use the retrieved documents for conceptual questions. "
+        "If you still don't know, say so. Keep the final answer to three sentences or fewer."
+    )
+
+    prompt = ChatPromptTemplate.from_messages(
+        [
+            ("system", SYSTEM),
+            ("human", "Documents:\n{documents}\n\nQuestion: {question}"),
+        ]
     )
 
     llm = ChatOllama(
         base_url=configuration_module.OLLAMA_BASE_URL,
         model=configuration_module.OLLAMA_MODEL,
         temperature=0,
-    )
-
-    rag_chain: RunnableSerializable[dict[str, str], str] = (
-        prompt | llm | StrOutputParser()
     )
 
     skill_scoped_retrievers = {
@@ -307,11 +416,11 @@ def initialize() -> None:
     }
 
     rag_application = RAGApplication(
-        default_retriever, skill_scoped_retrievers, rag_chain
+        default_retriever, skill_scoped_retrievers, prompt, llm
     )
 
     question: str = "What operating systems does nx-ng-starter support?"
-    answer = rag_application.run(question, None)
+    answer = await rag_application.run(question, None)
     print("--- startup test ---")
     print("Question:", question)
     print("Answer:", answer.strip())

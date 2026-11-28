@@ -7,6 +7,7 @@ tiktoken
 langchain
 langchain-ollama
 langchain-qdrant
+langchain-mcp-adapters
 langchain-text-splitters
 qdrant-client
 scikit-learn

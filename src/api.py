@@ -1,18 +1,22 @@
 import asyncio
-
-from typing import Optional
-from contextlib import asynccontextmanager
+import logging
 from collections.abc import AsyncGenerator
-from fastapi import FastAPI, responses, HTTPException, staticfiles
+from contextlib import asynccontextmanager
+from typing import Optional
+
+import uvicorn
+from fastapi import FastAPI, HTTPException, responses, staticfiles
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
 from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
-import uvicorn
 
 import app as rag_module
-
-import skills as skills_module
-import mcp_server as mcp_server_module
 import configuration as configuration_module
+import mcp_server as mcp_server_module
+import skills as skills_module
+
+logger = logging.getLogger(__name__)
 
 semaphore = asyncio.Semaphore(configuration_module.MAX_CONCURRENCY)
 
@@ -61,6 +65,44 @@ async def mcp_async_server_gateway_interface(
     await _mcp_async_server_gateway_interface(scope, receive, send)
 
 
+async def _maintain_tool_session(stop: asyncio.Event) -> None:
+    """Keep an MCP client session open so the RAG application can use the tools.
+
+    The session is opened and closed inside this single task. It retries
+    until the server is accepting connections, which happens after the
+    lifespan yields.
+    """
+    rag_app = rag_module.rag_application
+
+    if rag_app is None:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Something went wrong. It is possible tha the `rag_module` was not initialized. `rag_module.rag_application` is `None`.",
+        )
+
+    while not stop.is_set():
+        try:
+            async with streamable_http_client(configuration_module.MCP_CLIENT_URL) as (
+                read,
+                write,
+                _,
+            ):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+                    await rag_app.attach_tools(session)
+                    logger.info("Connected RAG application to MCP tools.")
+                    await stop.wait()
+                    return
+        except Exception:
+            logger.exception("Could not connect to the MCP server. Retrying.")
+            try:
+                await asyncio.wait_for(
+                    stop.wait(), timeout=configuration_module.MCP_CONNECT_RETRY_SECONDS
+                )
+            except asyncio.TimeoutError:
+                pass
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """Manage startup and shutdown of the RAG and MCP components.
@@ -98,18 +140,22 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """
     global mcp_service, _mcp_async_server_gateway_interface
 
-    rag_module.initialize()
+    await rag_module.initialize()
 
     mcp_service = mcp_server_module.RAGApplicationMCP(
         rag_module.rag_application, semaphore
     )
     mcp = mcp_service.get_mcp()
-    _mcp_async_server_gateway_interface = mcp.streamable_http_app(
-        streamable_http_path="/", stateless_http=True
-    )
+    _mcp_async_server_gateway_interface = mcp.streamable_http_app()
 
+    stop = asyncio.Event()
     async with mcp.session_manager.run():
-        yield
+        tool_task = asyncio.create_task(_maintain_tool_session(stop))
+        try:
+            yield
+        finally:
+            stop.set()
+            await tool_task
 
 
 app = FastAPI(lifespan=lifespan)
@@ -176,8 +222,9 @@ async def root(question: str | None = None, skill: str | None = None):
     answer: str = ""
 
     try:
-        answer = await asyncio.to_thread(rag_module.rag_application.run, quest, skill)
+        answer = await rag_module.rag_application.run(quest, skill)
     except ValueError as err:
+        logger.exception("Answer generation failed.")
         raise HTTPException(
             status_code=503,
             detail=f"{err}",
