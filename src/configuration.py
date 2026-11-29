@@ -10,6 +10,8 @@ TIMEOUT = 3
 VECTOR_NAME = "rag-app"
 RETRIEVER_K = 4
 
+STARTUP_TEST_QUESTION = "What operating systems does nx-ng-starter support?"
+
 QDRANT_URL = os.getenv("QDRANT_URL", "http://localhost:6333")
 QDRANT_API_KEY = os.getenv("QDRANT_API_KEY", None)
 QDRANT_API_KEY_READ_ONLY = os.getenv("QDRANT_API_KEY_READ_ONLY", None)
@@ -22,5 +24,8 @@ OLLAMA_EMBEDDING_MODEL = os.getenv("OLLAMA_EMBEDDING_MODEL", "qwen3-embedding:0.
 
 MAX_TOOL_ROUNDS = 5
 
-MCP_CLIENT_URL = "http://127.0.0.1:8000/mcp/"  # Must match the host and port the server is started on.
+APPLICATION_HOST = "0.0.0.0"
+APPLICATION_PORT = 8000
+MCP_CLIENT_HOST = "127.0.0.1"
+MCP_CLIENT_URL = f"http://{MCP_CLIENT_HOST}:{APPLICATION_PORT}/mcp/"  # Must match the host and port the server is started on.
 MCP_CONNECT_RETRY_SECONDS = 1.0

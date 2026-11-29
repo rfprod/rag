@@ -13,11 +13,13 @@ import configuration as configuration_module
 class RAGApplicationMCP:
     """MCP server wrapper that exposes the RAG application as MCP tools.
 
-    The server provides three tools for MCP clients:
+    The server provides five tools for MCP clients:
 
     - ``ask_knowledge_base``: answer a question with a generated response.
     - ``search_documents``: return raw retrieved chunks without generation.
     - ``list_skills``: list the skills that have dedicated retrievers.
+    - ``current_time``: return the server's current local date and time.
+    - ``read_file``: read a UTF-8 text file from the ``mcp_files/`` folder.
 
     Blocking RAG calls run in a worker thread and share a concurrency limit
     (``semaphore``) with the REST endpoint, so MCP traffic cannot exceed the
@@ -27,6 +29,8 @@ class RAGApplicationMCP:
         rag_application: The initialized RAG application that answers queries
             and provides retrievers.
         semaphore: The shared semaphore that limits concurrent RAG calls.
+        router: The ``SkillRouter`` that picks a skill when the caller does
+            not provide one.
         mcp: The ``FastMCP`` instance that hosts the registered tools.
     """
 
@@ -79,9 +83,7 @@ class RAGApplicationMCP:
                 The generated answer as plain text.
             """
 
-            return await self._guarded(
-                self.rag_application.run, question.strip(), skill
-            )
+            return await self.ask_knowledge_base(question, skill)
 
         @mcp.tool()
         async def search_documents(query: str, skill: str | None = None) -> list[dict]:
@@ -178,7 +180,8 @@ class RAGApplicationMCP:
         """Return the skill names that have dedicated retrievers.
 
         Returns:
-            The keys of the skill URL mapping, in definition order.
+            The values of the skill URL mapping, which are the skill names,
+            in definition order.
         """
 
         return [skill for _, skill in skills_module.skill_urls.items()]
@@ -243,7 +246,7 @@ class RAGApplicationMCP:
 
         if skill is not None:
             return skill
-        return await self._guarded(asyncio.to_thread, self.router.route, question)
+        return await self._guarded(self.router.route, question)
 
     async def ask_knowledge_base(self, question: str, skill: str | None = None) -> str:
         """Answer a question from the knowledge base.

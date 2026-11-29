@@ -14,8 +14,6 @@ from langchain_ollama import OllamaEmbeddings
 from langchain_ollama import ChatOllama
 from langchain_core.vectorstores import VectorStoreRetriever
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.output_parsers import StrOutputParser
-from langchain_core.runnables import RunnableSerializable
 from langchain_core.messages import ToolMessage
 
 
@@ -23,7 +21,6 @@ import skills as skills_module
 import configuration as configuration_module
 
 
-from langchain_core.messages import ToolMessage
 from langchain_mcp_adapters.tools import load_mcp_tools
 
 logger = logging.getLogger(__name__)
@@ -148,11 +145,11 @@ class RAGApplication:
         unclosed_think = self.formatting.get("UNCLOSED_THINK")
 
         if think_block is None:
-            logger.exception("Regular expression for the THINK_BLOCK is None.")
+            logger.warning("Regular expression for the THINK_BLOCK is None.")
             return raw_answer
 
         if unclosed_think is None:
-            logger.exception("Regular expression for the UNCLOSED_THINK is None.")
+            logger.warning("Regular expression for the UNCLOSED_THINK is None.")
             return raw_answer
 
         text = think_block.sub("", raw_answer)
@@ -205,10 +202,6 @@ class RAGApplication:
         ``default_retriever``. The model may call MCP tools for up to
         ``MAX_TOOL_ROUNDS`` rounds before giving its final answer. If the tools
         haven't been attached yet, the plain model is used.
-
-        The final output has any ``<think>...</think>`` blocks removed, is
-        stripped of surrounding whitespace, quotes, backticks, and periods, and
-        is converted to lowercase.
 
         Args:
             question: The user's question.
@@ -419,9 +412,8 @@ async def initialize() -> None:
         default_retriever, skill_scoped_retrievers, prompt, llm
     )
 
-    question: str = "What operating systems does nx-ng-starter support?"
-    answer = await rag_application.run(question, None)
+    answer = await rag_application.run(configuration_module.STARTUP_TEST_QUESTION, None)
     print("--- startup test ---")
-    print("Question:", question)
+    print("Question:", configuration_module.STARTUP_TEST_QUESTION)
     print("Answer:", answer.strip())
     print("--- startup test ---")

@@ -106,6 +106,16 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   exit 0
 fi
 
+cleanup() {
+  echo -e "${YELLOW}[i]${NC} ${NC_BOLD}Qdrant${NC} docker container cleanup..."
+  docker stop qdrant-rag-app >/dev/null 2>&1 || true
+  docker rm qdrant-rag-app >/dev/null 2>&1 || true
+  docker network rm app-rag-net
+
+  echo -e "${GREEN}[ok]{$NC} Done."
+}
+trap cleanup EXIT
+
 prepare_ollama() {
   if command -v ollama >/dev/null 2>&1; then
     echo -e "${GREEN}[ok]${NC} ${NC_BOLD}Ollama${NC} is already installed, skipping installation."
@@ -225,16 +235,6 @@ create_embeddings() {
 }
 
 create_embeddings
-
-cleanup() {
-  echo -e "${YELLOW}[i]${NC} ${NC_BOLD}Qdrant${NC} docker container cleanup..."
-  docker stop qdrant-rag-app >/dev/null 2>&1 || true
-  docker rm qdrant-rag-app >/dev/null 2>&1 || true
-  docker network rm app-rag-net
-
-  echo -e "${GREEN}[ok]{$NC} Done."
-}
-trap cleanup EXIT
 
 MAX_WAIT_SEC=60
 SLEEP_SEC=1

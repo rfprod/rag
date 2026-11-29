@@ -77,7 +77,7 @@ async def _maintain_tool_session(stop: asyncio.Event) -> None:
     if rag_app is None:
         raise HTTPException(
             status_code=503,
-            detail=f"Something went wrong. It is possible tha the `rag_module` was not initialized. `rag_module.rag_application` is `None`.",
+            detail=f"Something went wrong. It is possible that the `rag_module` was not initialized. `rag_module.rag_application` is `None`.",
         )
 
     while not stop.is_set():
@@ -205,7 +205,7 @@ async def root(question: str | None = None, skill: str | None = None):
     if rag_module.rag_application is None:
         raise HTTPException(
             status_code=503,
-            detail=f"Something went wrong. It is possible tha the `rag_module` was not initialized. `rag_module.rag_application` is `None`.",
+            detail=f"Something went wrong. It is possible that the `rag_module` was not initialized. `rag_module.rag_application` is `None`.",
         )
 
     try:
@@ -287,4 +287,8 @@ async def ui():
 
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(
+        app,
+        host=configuration_module.APPLICATION_HOST,
+        port=configuration_module.APPLICATION_PORT,
+    )
