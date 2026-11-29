@@ -16,6 +16,46 @@
 
 Using [commitizen cli](https://pypi.org/project/commitizen/) is mandatory.
 
+## `/src` directory content
+
+```bash
+$ tree ./src
+./src/
+├── api.py
+├── app.py
+├── configuration.py
+├── embeddings.py
+├── mcp_server.py
+├── skill_router.py
+├── skills.py
+├── start.sh
+└── static
+    ├── index.css
+    ├── index.html
+    └── index.js
+```
+
+**api.py**: FastAPI entry point that serves the RAG application's HTTP endpoints (`/`, `/skills`, `/tools`, `/ui`), mounts the static files and the MCP server at `/mcp`, and manages startup and shutdown of the RAG and MCP components.
+
+**app.py**: Core RAG logic that connects to Qdrant and Ollama, builds skill-scoped retrievers, runs the question-answering chain with optional MCP tool calls, and cleans the model output.
+
+**configuration.py**: Central settings module that loads environment variables from .env and defines defaults for Qdrant, Ollama, concurrency, retrieval, and MCP connection values. The MCP client URL is built from the application host and port.
+
+**embeddings.py**: Indexing script that downloads the Markdown files listed in skills.py, splits them into chunks of about 250 tokens, embeds them with Ollama, and writes them to a Qdrant collection tagged with each document's skill.
+
+**mcp_server.py**: Wraps the RAG application in a `FastMCP` server and registers five tools: `ask_knowledge_base`, `search_documents`, `list_skills`, `current_time`, and `read_file`. Blocking RAG calls run in worker threads under the same semaphore as the REST API, and `api.py` mounts the server at `/mcp`.
+
+**skill_router.py**: Chooses the most relevant skill for a question by asking a small local Ollama model to pick one from the list of skills. Replies that don't match a known skill return `None`, so the default retriever is used.
+
+**skills.py**: Defines `skill_urls`, a mapping from each skill's `SKILL.md` URL to the skill name used to tag its chunks in Qdrant. The indexing script downloads these files, and the API, MCP server, and router use the names.
+
+**start.sh**: Starts the full local stack. It checks for an active Python virtual environment, installs Ollama if needed, and pulls the models `qwen3-embedding:0.6b`, `qwen3:1.7b`, and `qwen3:4b`. It then starts a Qdrant container named `qdrant-rag-app` with data stored in `~/qdrant`, optionally runs `src/embeddings.py`, waits for Qdrant to respond, and starts the API with `uvicorn api:app --reload`. Stopping the script stops and removes the Qdrant container and the `app-rag-net` network. It requires Docker, `curl`, and the `QDRANT_API_KEY` and `QDRANT_API_KEY_READ_ONLY` values, either in `.env` or the environment.
+
+**static/index.css**: Styles the browser UI served at `/ui`. It provides a centred card layout, the question textarea, the skill selector, the submit button with a disabled state, and the result and error panels.
+
+**static/index.html**: Is the markup for the browser UI served at `/ui`. It provides a question form with a textarea, a skill selector, and an Ask button, plus hidden containers for the answer and any error message. It loads `index.css` and `index.js` from `/static/`.
+
+**static/index.js**: Drives the browser UI. On load, it fills the skill dropdown from `/skills`. On submit, it sends the question and selected skill to `/`, then shows the answer or an error message while the request runs.
 
 ## Quickstart
 
