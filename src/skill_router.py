@@ -1,8 +1,10 @@
 import re
 
 from langchain_ollama import ChatOllama
+from mlflow.entities import SpanType
 
 import configuration as configuration_module
+import mlflow_tracing as mlflow_tracing_module
 
 ROUTER_PROMPT = """Choose the single skill that best matches the user's question.
 
@@ -44,6 +46,7 @@ class SkillRouter:
             num_predict=16,  # A skill name is short, so cap the output length.
         )
 
+    @mlflow_tracing_module.trace(name="skill_router.route", span_type=SpanType.CHAIN)
     def route(self, question: str) -> str | None:
         """Choose a skill for the question.
 
@@ -66,4 +69,10 @@ class SkillRouter:
 
         print(f"skill router: {answer}")
 
-        return self._lookup.get(answer)
+        matched = self._lookup.get(answer)
+
+        mlflow_tracing_module.set_span_attributes(
+            **{"router.raw_reply": answer[:100], "router.matched": matched is not None}
+        )
+
+        return matched

@@ -16,10 +16,13 @@ from langchain_core.vectorstores import VectorStoreRetriever
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.messages import ToolMessage
 
+from mlflow.entities import SpanType
+
 
 import skills as skills_module
 import configuration as configuration_module
 
+import mlflow_tracing as mlflow_tracing_module
 
 from langchain_mcp_adapters.tools import load_mcp_tools
 
@@ -189,12 +192,70 @@ class RAGApplication:
                 parts.append(str(block.get("text", "")))
         return "".join(parts)
 
-    async def attach_tools(self, session) -> None:
-        """Load the MCP tools from an initialized session and bind them to the model."""
-        tools = await load_mcp_tools(session)
-        self.tools_by_name = {t.name: t for t in tools}
-        self.llm_with_tools = self.llm.bind_tools(tools)
+    @mlflow_tracing_module.trace(name="rag.retrieve", span_type=SpanType.RETRIEVER)
+    async def _retrieve(self, retriever, question: str, scope: str):
+        """Retrieve documents for a question and record retrieval metadata on the active span.
 
+        Calls the retriever's async ``ainvoke`` method with the question, then
+        sets ``retriever.scope`` and ``retriever.doc_count`` as attributes on
+        the currently active MLflow span.
+
+        Note:
+            This method calls ``mlflow.get_current_active_span()`` and then
+            ``.set_attributes()`` without checking for ``None``. If tracing is
+            disabled or no span is active, this raises ``AttributeError``.
+            Use ``set_span_attributes`` instead if this method may run outside
+            a traced context.
+
+        Args:
+            retriever: An object that implements the async ``ainvoke`` method,
+                such as a LangChain retriever.
+            question (str): The user question or query to retrieve documents for.
+            scope (str): A label describing the retrieval scope, such as a
+                collection or index name. It is recorded as a span attribute.
+
+        Returns:
+            list: The documents returned by ``retriever.ainvoke``. The exact
+            type depends on the retriever implementation.
+
+        Example:
+            >>> docs = await self._retrieve(vector_retriever, "What is RAG?", scope="docs")
+        """
+
+        documents = await retriever.ainvoke(question)
+        mlflow_tracing_module.set_span_attributes(
+            **{
+                "retriever.scope": scope,
+                "retriever.doc_count": len(documents),
+            }
+        )
+        return documents
+
+    @mlflow_tracing_module.trace(name="mcp.tool_call", span_type=SpanType.TOOL)
+    async def _call_tool(self, tool, args):
+        """Invoke a tool asynchronously and return its result.
+
+        Passes ``args`` to the tool's async ``ainvoke`` method. This method does
+        not create a span or record attributes. Because its name starts with
+        ``_``, ``trace_methods`` also skips it.
+
+        Args:
+            tool: An object that implements the async ``ainvoke`` method, such
+                as a LangChain tool.
+            args: The input passed to ``tool.ainvoke``. The expected type
+                depends on the tool's input schema, often a ``dict``.
+
+        Returns:
+            Any: The value returned by ``tool.ainvoke``. The type depends on
+            the tool implementation.
+
+        Example:
+            >>> result = await self._call_tool(search_tool, {"query": "MLflow tracing"})
+        """
+
+        return await tool.ainvoke(args)
+
+    @mlflow_tracing_module.trace(name="rag.run", span_type=SpanType.AGENT)
     async def run(self, question: str, skill: str | None) -> str:
         """Answer a question using retrieved documents and, if needed, MCP tools.
 
@@ -213,6 +274,7 @@ class RAGApplication:
         Raises:
             ValueError: If the selected retriever is ``None``.
         """
+        scope = "scoped" if skill in self.scoped_retrievers else "default"
         retriever = (
             self.scoped_retrievers.get(skill)
             if skill in self.scoped_retrievers
@@ -224,7 +286,7 @@ class RAGApplication:
                 "Something went wrong. There are no suitable retrievers to serve the request."
             )
 
-        documents = await retriever.ainvoke(question)
+        documents = await self._retrieve(retriever, question, scope)
         doc_texts = "\n".join([doc.page_content for doc in documents])
         messages = self.prompt.invoke(
             {"question": question, "documents": doc_texts}
@@ -233,12 +295,16 @@ class RAGApplication:
         model = self.llm_with_tools if self.llm_with_tools is not None else self.llm
 
         raw_answer: str = ""
+        rounds_used = 0
+        exhausted = True
         for _ in range(configuration_module.MAX_TOOL_ROUNDS):
+            rounds_used += 1
             ai_message = await model.ainvoke(messages)
             messages.append(ai_message)
 
             if not ai_message.tool_calls:
                 raw_answer = self._content_to_text(ai_message.content)
+                exhausted = False
                 break
 
             for call in ai_message.tool_calls:
@@ -247,7 +313,7 @@ class RAGApplication:
                     result = f"Error: unknown tool '{call['name']}'."
                 else:
                     try:
-                        result = await tool.ainvoke(call["args"])
+                        result = await self._call_tool(tool, call["args"])
                     except Exception as exc:
                         result = f"Error while running the tool: {exc}"
                 messages.append(
@@ -256,7 +322,64 @@ class RAGApplication:
         else:
             raw_answer = "I couldn't complete the request within the allowed number of tool calls."
 
+        mlflow_tracing_module.set_span_attributes(
+            **{
+                "rag.skill": skill,
+                "rag.retriever_scope": scope,
+                "rag.tool_rounds": rounds_used,
+                "rag.tool_rounds_exhausted": exhausted,
+            }
+        )
+
         return self._clean_response(raw_answer)
+
+    async def attach_tools(self, session) -> None:
+        """Load MCP tools from a session and bind them to the language model.
+
+        Fetches the tools that the MCP server exposes through ``session``,
+        converts them to LangChain tools, and stores two results on the
+        instance:
+
+        - ``self.tools_by_name``: a dict mapping each tool's name to its tool
+          object, for looking up a tool by name when the model requests a call.
+        - ``self.llm_with_tools``: ``self.llm`` bound to the same tools, so the
+          model can emit tool calls in its responses.
+
+        The method has side effects. Each call replaces both attributes, so
+        calling it again with a different session overwrites the previous
+        tools. The method does not close or manage the session. The caller
+        must keep the session open for as long as the tools are used.
+
+        Args:
+            session: An initialized MCP client session. The session must
+                already have completed its handshake, for example by having
+                ``initialize()`` awaited. It is passed to ``load_mcp_tools``.
+
+        Returns:
+            None
+
+        Raises:
+            Exception: Any error raised by ``load_mcp_tools`` while listing or
+                converting tools, such as a failed or closed session.
+            NotImplementedError: If ``self.llm`` does not support
+                ``bind_tools``. Most chat models in LangChain do support it.
+
+        Note:
+            If the server exposes no tools, ``tools_by_name`` is empty and
+            ``llm_with_tools`` is bound to an empty tool list. Check the result
+            of ``load_mcp_tools`` if you need to handle that case separately.
+
+        Example:
+            >>> async with stdio_client(server_params) as (read, write):
+            ...     async with ClientSession(read, write) as session:
+            ...         await session.initialize()
+            ...         await agent.attach_tools(session)
+            ...         result = await agent.llm_with_tools.ainvoke(messages)
+        """
+
+        tools = await load_mcp_tools(session)
+        self.tools_by_name = {t.name: t for t in tools}
+        self.llm_with_tools = self.llm.bind_tools(tools)
 
 
 rag_application: RAGApplication | None = None

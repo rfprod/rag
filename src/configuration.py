@@ -29,3 +29,5 @@ APPLICATION_PORT = 8000
 MCP_CLIENT_HOST = "127.0.0.1"
 MCP_CLIENT_URL = f"http://{MCP_CLIENT_HOST}:{APPLICATION_PORT}/mcp/"  # Must match the host and port the server is started on.
 MCP_CONNECT_RETRY_SECONDS = 1.0
+
+MLFLOW_URL = "http://127.0.0.1:5000"

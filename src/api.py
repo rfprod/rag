@@ -15,6 +15,9 @@ import app as rag_module
 import configuration as configuration_module
 import mcp_server as mcp_server_module
 import skills as skills_module
+import mlflow_tracing as mlflow_tracing_module
+
+mlflow_tracing_module.configure_tracing()
 
 logger = logging.getLogger(__name__)
 
