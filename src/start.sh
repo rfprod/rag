@@ -107,6 +107,13 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
 fi
 
 cleanup() {
+  echo -e "${YELLOW}[i]${NC} ${NC_BOLD}Cleanup${NC} initiated..."
+  if [[ -n "${MLFLOW_PID:-}" ]]; then
+    echo -e "${YELLOW}[i]${NC} ${NC_BOLD}MLFlow${NC} cleanup..."
+    kill "$MLFLOW_PID" 2>/dev/null || true
+    wait "$MLFLOW_PID" 2>/dev/null || true
+  fi
+
   echo -e "${YELLOW}[i]${NC} ${NC_BOLD}Qdrant${NC} docker container cleanup..."
   docker stop qdrant-rag-app >/dev/null 2>&1 || true
   docker rm qdrant-rag-app >/dev/null 2>&1 || true
@@ -224,13 +231,56 @@ run_qdrant() {
 
 run_qdrant
 
+enable_mlflow_tracing() {
+  local ENABLE_TRACING
+  ENABLE_TRACING=0
+
+  for arg in "$@"; do
+    case "$arg" in
+      --trace) ENABLE_TRACING=1 ;;
+    esac
+  done
+
+  if [[ "$ENABLE_TRACING" == "1" ]]; then
+    export RAG_MLFLOW_TRACING=1
+    echo -e "${YELLOW}[i]${NC} ${NC_BOLD}MLFlow tracing${NC} is enabled by the '--trace' flag."
+
+    local MLFLOW_HOST
+    MLFLOW_HOST=127.0.0.1
+
+    local MLFLOW_PORT
+    MLFLOW_PORT=5000
+
+    echo -e "${YELLOW}[i]${NC} Starting ${NC_BOLD}MLflow${NC} server..."
+    mlflow server \
+      --backend-store-uri sqlite:///"$HOME"/mlflow_artifacts/mlflow.db \
+      --default-artifact-root ~/mlflow_artifacts \
+      --host "${MLFLOW_HOST}" \
+      --port "${MLFLOW_PORT}" &
+    MLFLOW_PID=$!
+
+    MLFLOW_WAIT=0
+    until curl -s -o /dev/null -w "%{http_code}" http://"${MLFLOW_HOST}":"${MLFLOW_PORT}"/health | grep -q "200"; do
+      sleep 1
+      MLFLOW_WAIT=$((MLFLOW_WAIT + 1))
+      if (( MLFLOW_WAIT >= 60 )); then
+        echo -e "${RED}[err]${NC} ${NC_BOLD}MLflow${NC} did not start within 60 seconds." >&2
+        exit 1
+      fi
+    done
+    echo -e "${GREEN}[ok]${NC} ${NC_BOLD}MLflow${NC} is running at http://${MLFLOW_HOST}:${MLFLOW_PORT}"
+  fi
+}
+
+enable_mlflow_tracing "$@"
+
 create_embeddings() {
   local EMBEDDINGS
   EMBEDDINGS="${CREATE_EMBEDDINGS:-1}"
 
   if [[ "$EMBEDDINGS" == "1" ]]; then
     echo -e "${YELLOW}[i]${NC} ${NC_BOLD}EMBEDDINGS=1${NC} set, creating embeddings..."
-    python3 ./src/embeddings.py
+    python3 ./src/embeddings.py --recreate
   fi
 }
 

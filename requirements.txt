@@ -1,6 +1,11 @@
+# workspace
 BeautifulSoup4
 black
+mlflow
 pre-commit
+# api
+fastapi
+uvicorn
 # RAG
 python-dotenv
 tiktoken
@@ -11,8 +16,5 @@ langchain-mcp-adapters
 langchain-text-splitters
 qdrant-client
 scikit-learn
-# api
-fastapi
-uvicorn
 # tools
 mcp

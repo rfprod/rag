@@ -2,6 +2,7 @@
 
 [![Python](https://img.shields.io/badge/python-3.12+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Git](https://img.shields.io/badge/git-2.43.0+-F1502F?logo=git&logoColor=orange)](https://git-scm.com/)
+[![Bash](https://img.shields.io/badge/Bash-5.2.21+-121011?logo=gnu-bash&logoColor=white)](https://www.gnu.org/software/bash/)
 
 [![Commitizen friendly](https://img.shields.io/badge/commitizen-friendly-brightgreen.svg)](http://commitizen.github.io/cz-cli/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -98,6 +99,7 @@ The following startup script automatically executed the routines required to run
 ```bash
 # always inspect shell scripts before running them on your machine
 bash src/start.sh
+# bash src/start.sh --trace # enable MLFlow tracing
 ```
 
 Successful application startup output would look similar to the example presented below.
@@ -146,4 +148,17 @@ StreamableHTTP session manager started
 INFO:     Application startup complete.
 ```
 
-3. **Open in your browser** [http://127.0.0.1:8000/ui](http://127.0.0.1:8000/ui)
+4. **Open in your browser** [http://127.0.0.1:8000/ui](http://127.0.0.1:8000/ui)
+
+
+5. **Inspect tracing results**
+
+If tracing was enabled, start MLFlow server using the following command to inspect traces.
+
+```bash
+mlflow server \
+  --backend-store-uri sqlite:///$HOME/mlflow_artifacts/mlflow.db \
+  --default-artifact-root ~/mlflow_artifacts \
+  --host 127.0.0.1 \
+  --port 5000
+```

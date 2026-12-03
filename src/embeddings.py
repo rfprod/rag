@@ -1,3 +1,5 @@
+import argparse
+import logging
 import requests
 
 
@@ -7,9 +9,13 @@ from langchain_core.documents import Document
 
 from langchain_qdrant import QdrantVectorStore
 from langchain_ollama import OllamaEmbeddings
+from mlflow.entities import SpanType
 
 import skills as skills_module
 import configuration as configuration_module
+import mlflow_tracing as mlflow_tracing_module
+
+logger = logging.getLogger(__name__)
 
 
 def load_markdown_urls(urls: list[str]) -> list[Document]:
@@ -52,30 +58,60 @@ def load_markdown_urls(urls: list[str]) -> list[Document]:
     return docs
 
 
-docs_list: list[Document] = []
-for url, skill in skills_module.skill_urls.items():
-    documents = load_markdown_urls([url])
-    for doc in documents:
-        doc.metadata["skill"] = skill
-    docs_list.extend(documents)
+@mlflow_tracing_module.trace(name="build_vector_store", span_type=SpanType.EMBEDDING)
+def build_vector_store(recreate: bool = False) -> QdrantVectorStore:
+    logger.info(f"Building vector store with recreate = {recreate}.")
 
-text_splitter = RecursiveCharacterTextSplitter.from_tiktoken_encoder(
-    chunk_size=250, chunk_overlap=0
-)
+    docs_list: list[Document] = []
+    for url, skill in skills_module.skill_urls.items():
+        documents = load_markdown_urls([url])
+        for doc in documents:
+            doc.metadata["skill"] = skill
+        docs_list.extend(documents)
 
-doc_splits = text_splitter.split_documents(docs_list)
+    text_splitter = RecursiveCharacterTextSplitter.from_tiktoken_encoder(
+        chunk_size=250, chunk_overlap=0
+    )
 
-embedding = OllamaEmbeddings(
-    base_url=configuration_module.OLLAMA_BASE_URL,
-    model=configuration_module.OLLAMA_EMBEDDING_MODEL,
-)
+    doc_splits = text_splitter.split_documents(docs_list)
 
-vector_store = QdrantVectorStore.from_documents(
-    documents=doc_splits,
-    embedding=embedding,
-    force_recreate=True,
-    collection_name=configuration_module.QDRANT_COLLECTION_NAME,
-    url=configuration_module.QDRANT_URL,
-    api_key=configuration_module.QDRANT_API_KEY,
-    vector_name=configuration_module.VECTOR_NAME,
-)
+    embedding = OllamaEmbeddings(
+        base_url=configuration_module.OLLAMA_BASE_URL,
+        model=configuration_module.OLLAMA_EMBEDDING_MODEL,
+    )
+
+    mlflow_tracing_module.set_span_attributes(
+        skill_count=len(skills_module.skill_urls),
+        document_count=len(docs_list),
+        chunk_count=len(doc_splits),
+        embedding_model=configuration_module.OLLAMA_EMBEDDING_MODEL,
+        collection_name=configuration_module.QDRANT_COLLECTION_NAME,
+        force_recreate=recreate,
+    )
+
+    return QdrantVectorStore.from_documents(
+        documents=doc_splits,
+        embedding=embedding,
+        force_recreate=recreate,
+        collection_name=configuration_module.QDRANT_COLLECTION_NAME,
+        url=configuration_module.QDRANT_URL,
+        api_key=configuration_module.QDRANT_API_KEY,
+        vector_name=configuration_module.VECTOR_NAME,
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--recreate",
+        action="store_true",
+        help="Delete and recreate the Qdrant collection before embedding.",
+    )
+    args = parser.parse_args()
+
+    build_vector_store(recreate=args.recreate)
+
+
+if __name__ == "__main__":
+    mlflow_tracing_module.configure_tracing()
+    main()
