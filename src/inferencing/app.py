@@ -19,10 +19,10 @@ from langchain_core.messages import ToolMessage
 from mlflow.entities import SpanType
 
 
-import skills as skills_module
-import configuration as configuration_module
+import inferencing.skills as skills_module
+import inferencing.configuration as configuration_module
 
-import mlflow_tracing as mlflow_tracing_module
+import inferencing.mlflow_tracing as mlflow_tracing_module
 
 from langchain_mcp_adapters.tools import load_mcp_tools
 

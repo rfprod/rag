@@ -19,7 +19,7 @@ print_help() {
   local SCRIPT_NAME
   SCRIPT_NAME="$(basename "$0")"
 
-  echo -e "${NC_BOLD}NAME${NC} \n\
+  echo -e "\n${NC_BOLD}NAME${NC} \n\
     ${SCRIPT_NAME} - Start a local Qdrant vector database in Docker and run the API. \n"
 
   echo -e "${NC_BOLD}SYNOPSIS${NC} \n\
@@ -259,7 +259,9 @@ enable_mlflow_tracing() {
       --port "${MLFLOW_PORT}" &
     MLFLOW_PID=$!
 
+    local MLFLOW_WAIT
     MLFLOW_WAIT=0
+
     until curl -s -o /dev/null -w "%{http_code}" http://"${MLFLOW_HOST}":"${MLFLOW_PORT}"/health | grep -q "200"; do
       sleep 1
       MLFLOW_WAIT=$((MLFLOW_WAIT + 1))

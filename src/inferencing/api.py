@@ -11,13 +11,14 @@ from mcp.client.streamable_http import streamable_http_client
 from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-import app as rag_module
-import configuration as configuration_module
-import mcp_server as mcp_server_module
-import skills as skills_module
-import mlflow_tracing as mlflow_tracing_module
+import inferencing.app as rag_module
+import inferencing.configuration as configuration_module
+import inferencing.mcp_server as mcp_server_module
+import inferencing.skills as skills_module
+import inferencing.mlflow_tracing as mlflow_tracing_module
 
 mlflow_tracing_module.configure_tracing()
+
 
 logger = logging.getLogger(__name__)
 

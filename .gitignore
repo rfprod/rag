@@ -1,3 +1,10 @@
+# Custom directories specific to the project
+.models/*
+!models/.gitkeep
+
+.data/*
+!data/.gitkeep
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]

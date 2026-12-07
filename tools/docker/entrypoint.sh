@@ -28,7 +28,7 @@ until ollama list >/dev/null 2>&1; do
     sleep 1
 done
 
-ollama pull embeddinggemma
-ollama pull gemma3n
+ollama pull qwen3-embedding:0.6b
+ollama pull qwen3:4b
 ollama list
 python /app/src/api.py

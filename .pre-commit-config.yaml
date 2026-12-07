@@ -16,4 +16,5 @@ repos:
         entry: black
         args: ['--check']
         language: system
+        types: [python]
         files: 'src/.*(.py)$'

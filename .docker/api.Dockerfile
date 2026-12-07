@@ -15,8 +15,8 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 WORKDIR /app
 
-COPY /src ./src
-COPY /src/static ./static
+COPY /src/inferencing ./src
+COPY /src/inferencing/static ./static
 COPY /requirements.txt ./
 COPY /tools/docker/entrypoint.sh ./
 RUN chmod +x ./entrypoint.sh
