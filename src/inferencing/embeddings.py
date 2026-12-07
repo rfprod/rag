@@ -11,9 +11,9 @@ from langchain_qdrant import QdrantVectorStore
 from langchain_ollama import OllamaEmbeddings
 from mlflow.entities import SpanType
 
-import skills as skills_module
-import configuration as configuration_module
-import mlflow_tracing as mlflow_tracing_module
+import inferencing.skills as skills_module
+import inferencing.configuration as configuration_module
+import inferencing.mlflow_tracing as mlflow_tracing_module
 
 logger = logging.getLogger(__name__)
 

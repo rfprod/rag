@@ -22,41 +22,49 @@ Using [commitizen cli](https://pypi.org/project/commitizen/) is mandatory.
 ```bash
 $ tree ./src
 ./src/
-├── api.py
-├── app.py
-├── configuration.py
-├── embeddings.py
-├── mcp_server.py
-├── skill_router.py
-├── skills.py
-├── start.sh
-└── static
-    ├── index.css
-    ├── index.html
-    └── index.js
+├── inferencing
+│   ├── api.py
+│   ├── app.py
+│   ├── configuration.py
+│   ├── embeddings.py
+│   ├── mcp_server.py
+│   ├── mlflow_tracing.py
+│   ├── skill_router.py
+│   ├── skills.py
+│   ├── start.sh
+│   └── static
+│       ├── index.css
+│       ├── index.html
+│       └── index.js
+└── training
+    ├── file_system_utils.py
+    ├── low_rank_adaptation.py
+    └── start.sh
 ```
 
-**api.py**: FastAPI entry point that serves the RAG application's HTTP endpoints (`/`, `/skills`, `/tools`, `/ui`), mounts the static files and the MCP server at `/mcp`, and manages startup and shutdown of the RAG and MCP components.
+**`inferencing/api.py`**: FastAPI entry point that serves the RAG application's HTTP endpoints (`/`, `/skills`, `/tools`, `/ui`), mounts the static files and the MCP server at `/mcp`, and manages startup and shutdown of the RAG and MCP components.
 
-**app.py**: Core RAG logic that connects to Qdrant and Ollama, builds skill-scoped retrievers, runs the question-answering chain with optional MCP tool calls, and cleans the model output.
+**`inferencing/app.py`**: Core RAG logic that connects to Qdrant and Ollama, builds skill-scoped retrievers, runs the question-answering chain with optional MCP tool calls, and cleans the model output.
 
-**configuration.py**: Central settings module that loads environment variables from .env and defines defaults for Qdrant, Ollama, concurrency, retrieval, and MCP connection values. The MCP client URL is built from the application host and port.
+**`inferencing/configuration.py`**: Central settings module that loads environment variables from .env and defines defaults for Qdrant, Ollama, concurrency, retrieval, and MCP connection values. The MCP client URL is built from the application host and port.
 
-**embeddings.py**: Indexing script that downloads the Markdown files listed in skills.py, splits them into chunks of about 250 tokens, embeds them with Ollama, and writes them to a Qdrant collection tagged with each document's skill.
+**`inferencing/embeddings.py`**: Indexing script that downloads the Markdown files listed in skills.py, splits them into chunks of about 250 tokens, embeds them with Ollama, and writes them to a Qdrant collection tagged with each document's skill.
 
-**mcp_server.py**: Wraps the RAG application in a `FastMCP` server and registers five tools: `ask_knowledge_base`, `search_documents`, `list_skills`, `current_time`, and `read_file`. Blocking RAG calls run in worker threads under the same semaphore as the REST API, and `api.py` mounts the server at `/mcp`.
+**`inferencing/mcp_server.py`**: Wraps the RAG application in a `FastMCP` server and registers five tools: `ask_knowledge_base`, `search_documents`, `list_skills`, `current_time`, and `read_file`. Blocking RAG calls run in worker threads under the same semaphore as the REST API, and `api.py` mounts the server at `/mcp`.
 
-**skill_router.py**: Chooses the most relevant skill for a question by asking a small local Ollama model to pick one from the list of skills. Replies that don't match a known skill return `None`, so the default retriever is used.
+**`inferencing/mlflow_tracing.py`**: Provides opt-in MLflow tracing helpers controlled by the `RAG_MLFLOW_TRACING` environment variable, which enables tracing only when set to `1`, `true`, `yes`, or `on`. It exposes `@trace` for decorating functions with a named span and span type, `trace_methods` for wrapping every public method of a class as `<ClassName>.<method_name>`, and `set_span_attributes` for recording key-value data on the active span. `configure_tracing` sets the MLflow tracking URI, activates the `VECTOR_NAME` experiment from `configuration.py`, and calls `mlflow.autolog()`; it should run once at startup. When tracing is disabled, the decorators return the original functions unchanged and no MLflow calls are made.
 
-**skills.py**: Defines `skill_urls`, a mapping from each skill's `SKILL.md` URL to the skill name used to tag its chunks in Qdrant. The indexing script downloads these files, and the API, MCP server, and router use the names.
+**`inferencing/skill_router.py`**: Chooses the most relevant skill for a question by asking a small local Ollama model to pick one from the list of skills. Replies that don't match a known skill return `None`, so the default retriever is used.
 
-**start.sh**: Starts the full local stack. It checks for an active Python virtual environment, installs Ollama if needed, and pulls the models `qwen3-embedding:0.6b`, `qwen3:1.7b`, and `qwen3:4b`. It then starts a Qdrant container named `qdrant-rag-app` with data stored in `~/qdrant`, optionally runs `src/embeddings.py`, waits for Qdrant to respond, and starts the API with `uvicorn api:app --reload`. Stopping the script stops and removes the Qdrant container and the `app-rag-net` network. It requires Docker, `curl`, and the `QDRANT_API_KEY` and `QDRANT_API_KEY_READ_ONLY` values, either in `.env` or the environment.
+**`inferencing/skills.py`**: Defines `skill_urls`, a mapping from each skill's `SKILL.md` URL to the skill name used to tag its chunks in Qdrant. The indexing script downloads these files, and the API, MCP server, and router use the names.
 
-**static/index.css**: Styles the browser UI served at `/ui`. It provides a centred card layout, the question textarea, the skill selector, the submit button with a disabled state, and the result and error panels.
+**`inferencing/start.sh`**: Starts the full local stack. It checks for an active Python virtual environment, installs Ollama if needed, and pulls the models `qwen3-embedding:0.6b`, `qwen3:1.7b`, and `qwen3:4b`. It then starts a Qdrant container named `qdrant-rag-app` with data stored in `~/qdrant`, optionally runs `src/embeddings.py`, waits for Qdrant to respond, and starts the API with `uvicorn api:app --reload`. Stopping the script stops and removes the Qdrant container and the `app-rag-net` network. It requires Docker, `curl`, and the `QDRANT_API_KEY` and `QDRANT_API_KEY_READ_ONLY` values, either in `.env` or the environment.
 
-**static/index.html**: Is the markup for the browser UI served at `/ui`. It provides a question form with a textarea, a skill selector, and an Ask button, plus hidden containers for the answer and any error message. It loads `index.css` and `index.js` from `/static/`.
+**`inferencing/static/index.css`**: Styles the browser UI served at `/ui`. It provides a centred card layout, the question textarea, the skill selector, the submit button with a disabled state, and the result and error panels.
 
-**static/index.js**: Drives the browser UI. On load, it fills the skill dropdown from `/skills`. On submit, it sends the question and selected skill to `/`, then shows the answer or an error message while the request runs.
+**`inferencing/static/index.html`**: Is the markup for the browser UI served at `/ui`. It provides a question form with a textarea, a skill selector, and an Ask button, plus hidden containers for the answer and any error message. It loads `index.css` and `index.js` from `/static/`.
+
+**`inferencing/static/index.js`**: Drives the browser UI. On load, it fills the skill dropdown from `/skills`. On submit, it sends the question and selected skill to `/`, then shows the answer or an error message while the request runs.
 
 ## Quickstart
 
@@ -79,6 +87,19 @@ To install pinned versions skip the `compile` step and use the pre-compiled `req
 uv pip sync ./requirements.uv.txt
 ```
 
+To compile and install dependencies for training use:
+
+```bash
+uv pip compile requirements-train.txt --index-strategy unsafe-best-match --output-file requirements-train.uv.txt \
+  uv pip sync ./requirements-train.uv.txt --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
+```
+
+or use pinned versions
+
+```bash
+uv pip sync ./requirements-train.uv.txt --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
+```
+
 2. **Environment variables**
 
 In the project root, create a `.env` file with the following content
@@ -89,7 +110,7 @@ QDRANT_API_KEY="your-secure-read-and-write-key"
 QDRANT_API_KEY_READ_ONLY="your-secure-read-only-key"
 OLLAMA_BASE_URL="http://localhost:11434"
 OLLAMA_MODEL="qwen3:4b"
-OLLAMA_EMBEDDING_MODEL="qwen3-embedding:4b"
+OLLAMA_EMBEDDING_MODEL="qwen3-embedding:0.6b"
 ```
 
 3. **Startup script**

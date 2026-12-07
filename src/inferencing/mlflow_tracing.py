@@ -2,7 +2,7 @@ from mlflow.entities import SpanType
 import inspect
 import os
 
-import configuration as configuration_module
+import inferencing.configuration as configuration_module
 
 
 def tracing_enabled() -> bool:

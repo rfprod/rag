@@ -1,7 +1,7 @@
 # workspace
 BeautifulSoup4
 black
-mlflow
+mlflow>=3.18.0
 pre-commit
 # api
 fastapi
@@ -14,7 +14,7 @@ langchain-ollama
 langchain-qdrant
 langchain-mcp-adapters
 langchain-text-splitters
-qdrant-client
+qdrant-client>=1.19.0
 scikit-learn
 # tools
 mcp
