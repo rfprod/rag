@@ -1,0 +1,77 @@
+stages:
+  fetch_skills:
+    cmd: python -m src.dataset_forge.stages.fetch_skills
+    deps:
+      - src/dataset_forge/stages/fetch_skills.py
+      - src/dataset_forge/configuration.py
+    params:
+      - skills
+      - skills_dir
+    outs:
+      - .data/skills
+
+  seeds:
+    cmd: python -m src.dataset_forge.stages.seeds
+    deps:
+      - .data/skills
+      - src/dataset_forge/stages/seeds.py
+      - src/dataset_forge/configuration.py
+      - src/dataset_forge/fs_util.py
+      - src/dataset_forge/skills_util.py
+      - src/dataset_forge/teacher.py
+    params:
+      - seed
+      - skills_dir
+      - teacher
+      - generation.prompts_per_skill
+    outs:
+      - .data/seeds/seeds.jsonl
+
+  generate:
+    cmd: python -m src.dataset_forge.stages.generate
+    deps:
+      - .data/seeds/seeds.jsonl
+      - .data/skills
+      - src/dataset_forge/stages/generate.py
+      - src/dataset_forge/configuration.py
+      - src/dataset_forge/fs_util.py
+      - src/dataset_forge/skills_util.py
+      - src/dataset_forge/teacher.py
+    params:
+      - seed
+      - skills_dir
+      - teacher
+    outs:
+      - .data/generated/raw.jsonl
+
+  validate:
+    cmd: python -m src.dataset_forge.stages.validate
+    deps:
+      - .data/generated/raw.jsonl
+      - src/dataset_forge/stages/validate.py
+      - src/dataset_forge/configuration.py
+      - src/dataset_forge/fs_util.py
+    params:
+      - validation
+    outs:
+      - .data/processed/clean.jsonl
+      - .data/reports/rejections.jsonl:
+          cache: false
+    metrics:
+      - .data/reports/validation.json:
+          cache: false
+
+  split:
+    cmd: python -m src.dataset_forge.stages.split
+    deps:
+      - .data/processed/clean.jsonl
+      - src/dataset_forge/stages/split.py
+      - src/dataset_forge/configuration.py
+      - src/dataset_forge/fs_util.py
+    params:
+      - seed
+      - split
+    outs:
+      - .data/final/train.jsonl
+      - .data/final/eval.jsonl
+      - .data/final/test.jsonl

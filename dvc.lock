@@ -1,0 +1,190 @@
+schema: '2.0'
+stages:
+  fetch_skills:
+    cmd: python -m src.dataset_forge.stages.fetch_skills
+    deps:
+    - path: src/dataset_forge/configuration.py
+      hash: md5
+      md5: d0a609d4be468edb5e8ac999d42f4eb7
+      size: 1219
+    - path: src/dataset_forge/stages/fetch_skills.py
+      hash: md5
+      md5: 2d88dbf137f9565a0c3eef429c77018a
+      size: 1745
+    params:
+      params.yaml:
+        skills:
+          typescript-monorepo:
+            url: 
+              https://raw.githubusercontent.com/rfprod/nx-ng-starter/4885e4a2854e47331cfecf16fa7a0005af6982fd/SKILL.md
+            sha256: 
+              34a1937f55acf3aff50e8c962a2d70c517423d3e85048aa2b10e75c6c7a46c2f
+        skills_dir: .data/skills
+    outs:
+    - path: .data/skills
+      hash: md5
+      md5: 6484f72a8d2bce801e5ac12ba824087d.dir
+      size: 11804
+      nfiles: 1
+  seeds:
+    cmd: python -m src.dataset_forge.stages.seeds
+    deps:
+    - path: .data/skills
+      hash: md5
+      md5: 6484f72a8d2bce801e5ac12ba824087d.dir
+      size: 11804
+      nfiles: 1
+    - path: src/dataset_forge/configuration.py
+      hash: md5
+      md5: d0a609d4be468edb5e8ac999d42f4eb7
+      size: 1219
+    - path: src/dataset_forge/fs_util.py
+      hash: md5
+      md5: c7d80f584e465378a02b37b00af360b3
+      size: 1191
+    - path: src/dataset_forge/skills_util.py
+      hash: md5
+      md5: 1399990a5e3b9100cde5987746c810a3
+      size: 885
+    - path: src/dataset_forge/stages/seeds.py
+      hash: md5
+      md5: 3c7ab16653160a94e73badc945c25e2f
+      size: 8255
+    - path: src/dataset_forge/teacher.py
+      hash: md5
+      md5: 704aa3f45424687bb1822e50c3820e0c
+      size: 1218
+    params:
+      params.yaml:
+        generation.prompts_per_skill: 100
+        seed: 42
+        skills_dir: .data/skills
+        teacher:
+          model: qwen3:4b
+          temperature: 0.8
+          top_p: 0.95
+    outs:
+    - path: .data/seeds/seeds.jsonl
+      hash: md5
+      md5: 0d6b21900027f5739a7c8414828d8400
+      size: 13912
+  generate:
+    cmd: python -m src.dataset_forge.stages.generate
+    deps:
+    - path: .data/seeds/seeds.jsonl
+      hash: md5
+      md5: 0d6b21900027f5739a7c8414828d8400
+      size: 13912
+    - path: .data/skills
+      hash: md5
+      md5: 6484f72a8d2bce801e5ac12ba824087d.dir
+      size: 11804
+      nfiles: 1
+    - path: src/dataset_forge/configuration.py
+      hash: md5
+      md5: d0a609d4be468edb5e8ac999d42f4eb7
+      size: 1219
+    - path: src/dataset_forge/fs_util.py
+      hash: md5
+      md5: c7d80f584e465378a02b37b00af360b3
+      size: 1191
+    - path: src/dataset_forge/skills_util.py
+      hash: md5
+      md5: 1399990a5e3b9100cde5987746c810a3
+      size: 885
+    - path: src/dataset_forge/stages/generate.py
+      hash: md5
+      md5: 02dcd7bb794c14453b4ae2ce2bf77133
+      size: 4586
+    - path: src/dataset_forge/teacher.py
+      hash: md5
+      md5: 704aa3f45424687bb1822e50c3820e0c
+      size: 1218
+    params:
+      params.yaml:
+        seed: 42
+        skills_dir: .data/skills
+        teacher:
+          model: qwen3:4b
+          temperature: 0.8
+          top_p: 0.95
+    outs:
+    - path: .data/generated/raw.jsonl
+      hash: md5
+      md5: dd0dcb8dbcac3df9e556dd6c91740514
+      size: 461890
+  validate:
+    cmd: python -m src.dataset_forge.stages.validate
+    deps:
+    - path: .data/generated/raw.jsonl
+      hash: md5
+      md5: dd0dcb8dbcac3df9e556dd6c91740514
+      size: 461890
+    - path: src/dataset_forge/configuration.py
+      hash: md5
+      md5: d0a609d4be468edb5e8ac999d42f4eb7
+      size: 1219
+    - path: src/dataset_forge/fs_util.py
+      hash: md5
+      md5: c7d80f584e465378a02b37b00af360b3
+      size: 1191
+    - path: src/dataset_forge/stages/validate.py
+      hash: md5
+      md5: 9bfe66b811b2f34bed976311d1e4be18
+      size: 3753
+    params:
+      params.yaml:
+        validation:
+          min_response_chars: 40
+          max_response_chars: 4000
+    outs:
+    - path: .data/processed/clean.jsonl
+      hash: md5
+      md5: 1dd03d188ce67de9a7180c993d80b4e6
+      size: 190493
+    - path: .data/reports/rejections.jsonl
+      hash: md5
+      md5: b3089a9b01cca8046c3e0645accc8062
+      size: 272137
+    - path: .data/reports/validation.json
+      hash: md5
+      md5: b98640ee57aa9b0000844255ecac0eb6
+      size: 81
+  split:
+    cmd: python -m src.dataset_forge.stages.split
+    deps:
+    - path: .data/processed/clean.jsonl
+      hash: md5
+      md5: 1dd03d188ce67de9a7180c993d80b4e6
+      size: 190493
+    - path: src/dataset_forge/configuration.py
+      hash: md5
+      md5: d0a609d4be468edb5e8ac999d42f4eb7
+      size: 1219
+    - path: src/dataset_forge/fs_util.py
+      hash: md5
+      md5: c7d80f584e465378a02b37b00af360b3
+      size: 1191
+    - path: src/dataset_forge/stages/split.py
+      hash: md5
+      md5: 4a1e37b18541c809d6367664128b3469
+      size: 2782
+    params:
+      params.yaml:
+        seed: 42
+        split:
+          val: 0.05
+          test: 0.05
+    outs:
+    - path: .data/final/eval.jsonl
+      hash: md5
+      md5: c7380abea82418136e914ef25fd97ad4
+      size: 8896
+    - path: .data/final/test.jsonl
+      hash: md5
+      md5: c4237cacdc444b081217cdf82c0ccaef
+      size: 7773
+    - path: .data/final/train.jsonl
+      hash: md5
+      md5: e2f1c6be372942fd4a3ffe76a90e3d07
+      size: 169336
