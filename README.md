@@ -68,15 +68,22 @@ $ tree ./src
 
 ## Quickstart
 
-1. **Virtual environment**
+**Virtual environment**
 
-It is recommended to use a virtual environment to work on this project.
-
-The following sequence of commands creates an environment, activates the environment, and installs project dependencies updating pinned dependencies:
+It is recommended to use a virtual environment to work on this project. All firther instructions assume a virtual environment has been created and activated.
 
 ```bash
 python3 -m venv ~/path-to-venv; \
-  source ~/path-to-venv/bin/activate; \
+  source ~/path-to-venv/bin/activate
+```
+
+### Inferencing
+
+1. **Dependencies**
+
+Compile requirements using `uv`, updating unpinned versions, and install compiled requirements containing pinned versions:
+
+```bash
   uv pip compile requirements.txt --output-file requirements.uv.txt; \
   uv pip sync ./requirements.uv.txt
 ```
@@ -85,19 +92,6 @@ To install pinned versions skip the `compile` step and use the pre-compiled `req
 
 ```bash
 uv pip sync ./requirements.uv.txt
-```
-
-To compile and install dependencies for training use:
-
-```bash
-uv pip compile requirements-train.txt --index-strategy unsafe-best-match --output-file requirements-train.uv.txt \
-  uv pip sync ./requirements-train.uv.txt --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
-```
-
-or use pinned versions
-
-```bash
-uv pip sync ./requirements-train.uv.txt --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
 ```
 
 2. **Environment variables**
@@ -183,3 +177,174 @@ mlflow server \
   --host 127.0.0.1 \
   --port 5000
 ```
+
+### Dataset Forge
+
+1. **Dependencies**
+
+Compile requirements using `uv`, updating unpinned versions, and install compiled requirements containing pinned versions:
+
+```bash
+  uv pip compile requirements.txt --output-file requirements.uv.txt; \
+  uv pip sync ./requirements.uv.txt
+```
+
+To install pinned versions skip the `compile` step and use the pre-compiled `requirements.uv.txt` located in the repository:
+
+```bash
+uv pip sync ./requirements.uv.txt
+```
+
+This step depends on [DVC](https://doc.dvc.org). [Install from repository](https://doc.dvc.org/install/linux#install-from-repository) is the recommended way to set it up.
+
+2. Execute the data pipeline stages
+
+**Check  DVC status**:
+```bash
+dvc status
+```
+Example output:
+```plaintext
+generate:
+        changed deps:
+                modified:           .data/seeds/seeds.jsonl
+                modified:           .data/skills
+                modified:           src/dataset_forge/cli.py
+                modified:           src/dataset_forge/skills.py
+                modified:           src/dataset_forge/stages.py
+                modified:           src/dataset_forge/teacher.py
+                new:                params.yaml
+        changed outs:
+                deleted:            .data/generated/raw.jsonl
+validate:
+        changed deps:
+                deleted:            .data/generated/raw.jsonl
+                modified:           src/dataset_forge/cli.py
+                modified:           src/dataset_forge/stages.py
+                new:                params.yaml
+        changed outs:
+                deleted:            .data/processed/clean.jsonl
+                deleted:            .data/reports/rejections.jsonl
+                deleted:            .data/reports/validation.json
+split:
+        changed deps:
+                deleted:            .data/processed/clean.jsonl
+                modified:           src/dataset_forge/cli.py
+                modified:           src/dataset_forge/stages.py
+                new:                params.yaml
+        changed outs:
+                deleted:            .data/final/train.jsonl
+                deleted:            .data/final/eval.jsonl
+                deleted:            .data/final/test.jsonl
+```
+---
+**Print DVC DAG**:
+```bash
+dvc dag
+```
+Example output:
+```plaintext
+      +--------------+
+      | fetch_skills |
+      +--------------+
+         **        **
+       **            *
+      *               **
++-------+               *
+| seeds |             **
++-------+            *
+         **        **
+           **    **
+             *  *
+        +----------+
+        | generate |
+        +----------+
+              *
+              *
+              *
+        +----------+
+        | validate |
+        +----------+
+              *
+              *
+              *
+          +-------+
+          | split |
+          +-------+
+```
+---
+**Fetch skills**:
+```bash
+dvc repro fetch_skills
+```
+Verify execution status:
+```bash
+dvc status fetch_skills
+```
+Confirm skills exist locally (there must be at least one `*.md` file):
+```bash
+ls .data/skills/
+```
+---
+**Generate seeds**:
+```bash
+dvc repro seeds
+```
+Verify execution status:
+```bash
+dvc status seeds
+```
+Confirm seeds exist locally (there must be 100 lines in `seeds.jsonl`):
+```bash
+wc -l .data/seeds/seeds.jsonl
+head -n 3 .data/seeds/seeds.jsonl
+```
+---
+**Generate answers**:
+```bash
+dvc repro generate
+```
+Verify execution status:
+```bash
+dvc status generate
+```
+---
+**Validate**:
+```bash
+dvc repro validate
+```
+Verify execution status:
+```bash
+dvc status validate
+```
+---
+**Split**:
+```bash
+dvc repro split
+```
+Verify execution status:
+```bash
+dvc status split
+```
+---
+
+### Training
+
+`!!! IMPORTANT !!!` [**Training**](#training) depends on [**Dataset Forge**](#dataset-forge) which must be completed first.
+
+1. **Dependencies**
+
+Compile requirements using `uv`, updating unpinned versions, and install compiled requirements containing pinned versions:
+
+```bash
+uv pip compile requirements-train.txt --index-strategy unsafe-best-match --output-file requirements-train.uv.txt \
+  uv pip sync ./requirements-train.uv.txt --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
+```
+
+To install pinned versions skip the `compile` step and use the pre-compiled `requirements.uv.txt` located in the repository:
+
+```bash
+uv pip sync ./requirements-train.uv.txt --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
+```
+
+2. `TBD`

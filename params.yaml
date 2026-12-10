@@ -1,0 +1,23 @@
+skills_dir: .data/skills
+skills:
+  typescript-monorepo:
+    url: https://raw.githubusercontent.com/rfprod/nx-ng-starter/4885e4a2854e47331cfecf16fa7a0005af6982fd/SKILL.md
+    sha256: 34a1937f55acf3aff50e8c962a2d70c517423d3e85048aa2b10e75c6c7a46c2f
+
+seed: 42
+
+teacher:
+  model: qwen3:4b
+  temperature: 0.8
+  top_p: 0.95
+
+generation:
+  prompts_per_skill: 100
+
+validation:
+  min_response_chars: 40
+  max_response_chars: 4000
+
+split:
+  val: 0.05
+  test: 0.05

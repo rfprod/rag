@@ -58,22 +58,24 @@ peft_config: LoraConfig = LoraConfig(
 )
 
 args: SFTConfig = SFTConfig(
-    output_dir=str(OUTPUT_DIR / "qwen3-rag"),
+    output_dir=str(OUTPUT_DIR / "qwen3-skills-0.6b"),
     num_train_epochs=EPOCHS,
     per_device_train_batch_size=1,
     gradient_accumulation_steps=8,
     gradient_checkpointing=True,
     learning_rate=LEARNING_RATE,
     lr_scheduler_type="cosine",
-    warmup_steps=0.05,
+    warmup_steps=5,
     max_length=MAX_LENGTH,
     logging_steps=10,
     eval_strategy="steps",
     eval_steps=100,
     save_steps=100,
+    save_total_limit=2,
     use_cpu=True,
     report_to="mlflow",
-    model_init_kwargs={"torch_dtype": torch.float32},
+    model_init_kwargs={"dtype": torch.float32},
+    # model_init_kwargs={"torch_dtype": torch.float32},
 )
 
 trainer: SFTTrainer = SFTTrainer(
@@ -84,4 +86,4 @@ trainer: SFTTrainer = SFTTrainer(
     peft_config=peft_config,
 )
 trainer.train()
-trainer.save_model(str(OUTPUT_DIR / "qwen3-rag-final"))
+trainer.save_model(str(OUTPUT_DIR / "qwen3-skills-0.6b-final"))
