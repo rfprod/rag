@@ -125,8 +125,8 @@ The following startup script automatically executed the routines required to run
 
 ```bash
 # always inspect shell scripts before running them on your machine
-bash src/start.sh
-# bash src/start.sh --trace # enable MLFlow tracing
+bash src/inferencing/start.sh
+# bash src/inferencing/start.sh --trace # enable MLFlow tracing
 ```
 
 Successful application startup output would look similar to the example presented below.
@@ -332,7 +332,9 @@ uv pip sync ./requirements-train.uv.txt --extra-index-url https://download.pytor
 2. **Run training**
 
 ```bash
-bash ./src/training/start.sh
+# always inspect shell scripts before running them on your machine
+bash src/training/start.sh
+# bash src/training/start.sh --trace # enable MLFlow tracing
 ```
 
 3. **Inspect tracing results**

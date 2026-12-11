@@ -22,9 +22,9 @@ BASE_MODEL: str = os.environ.get("BASE_MODEL", "Qwen/Qwen3-0.6B")
 Hugging Face model ID of the pretrained model to fine-tune. Overridable with the BASE_MODEL environment variable.
 """
 
-USE_MLFLOW: bool = False if os.environ.get("USE_MLFLOW", "0") is "0" else True
+ENABLE_TRACING: bool = False if os.environ.get("ENABLE_TRACING", "0") is "0" else True
 """
-Indicates that MLFlow tracing is enables and results should be reported.
+Indicates that MLFlow tracing is enabled and results should be reported.
 """
 
 EPOCHS: int = int(os.environ.get("EPOCHS", "2"))
