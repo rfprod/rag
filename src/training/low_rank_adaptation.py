@@ -1,50 +1,31 @@
-import os
 import torch
 from datasets import load_dataset, DatasetDict
 from peft import LoraConfig
 from trl.trainer.sft_config import SFTConfig
 from trl.trainer.sft_trainer import SFTTrainer
-from pathlib import Path
-from datetime import datetime
 
-import file_system_utils as fs_utils_module
+import src.training.fs_util as fs_utils_module
+import src.training.configuration as config
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DATA_DIR = PROJECT_ROOT / ".data"
-MODELS_DIR = PROJECT_ROOT / ".models"
+fs_utils_module.directory_exists(str(config.OUTPUT_DIR), create=True)
 
-
-BASE_MODEL = os.environ.get("BASE_MODEL", "Qwen/Qwen3-0.6B")
-EPOCHS = int(os.environ.get("EPOCHS", "2"))
-LEARNING_RATE = float(os.environ.get("LEARNING_RATE", "2e-4"))
-MAX_LENGTH = int(os.environ.get("MAX_LENGTH", "2048"))
-RUN_NAME = os.environ.get("RUN_NAME", datetime.now().strftime("%Y%m%d-%H%M%S"))
-
-OUTPUT_DIR = MODELS_DIR / RUN_NAME
-
-
-TRAIN_DATA = str(DATA_DIR / "train.jsonl")
-EVAL_DATA = str(DATA_DIR / "eval.jsonl")
-
-
-fs_utils_module.file_exists(TRAIN_DATA)
-fs_utils_module.file_exists(EVAL_DATA)
-
-fs_utils_module.directory_exists(str(OUTPUT_DIR), create=True)
-
+for path in (config.TRAIN_DATA, config.EVAL_DATA, config.TEST_DATA):
+    fs_utils_module.file_exists(path)
 
 ds: DatasetDict = load_dataset(
     "json",
     data_files={
-        "train": TRAIN_DATA,
-        "eval": EVAL_DATA,
+        "train": str(config.TRAIN_DATA),
+        "eval": str(config.EVAL_DATA),
+        "test": str(config.TEST_DATA),
     },
 )
 
-peft_config: LoraConfig = LoraConfig(
+peft_config = LoraConfig(
     r=16,
     lora_alpha=32,
     lora_dropout=0.05,
+    bias="none",
     target_modules=[
         "q_proj",
         "k_proj",
@@ -57,33 +38,48 @@ peft_config: LoraConfig = LoraConfig(
     task_type="CAUSAL_LM",
 )
 
-args: SFTConfig = SFTConfig(
-    output_dir=str(OUTPUT_DIR / "qwen3-skills-0.6b"),
-    num_train_epochs=EPOCHS,
+use_gpu = torch.cuda.is_available()
+
+args = SFTConfig(
+    output_dir=str(config.OUTPUT_DIR / "qwen3-skills-0.6b"),
+    num_train_epochs=config.EPOCHS,
     per_device_train_batch_size=1,
+    per_device_eval_batch_size=1,
     gradient_accumulation_steps=8,
     gradient_checkpointing=True,
-    learning_rate=LEARNING_RATE,
+    gradient_checkpointing_kwargs={"use_reentrant": False},
+    learning_rate=config.LEARNING_RATE,
     lr_scheduler_type="cosine",
     warmup_steps=5,
-    max_length=MAX_LENGTH,
+    max_length=config.MAX_LENGTH,
     logging_steps=10,
     eval_strategy="steps",
     eval_steps=100,
+    eval_on_start=True,
+    save_strategy="steps",
     save_steps=100,
     save_total_limit=2,
-    use_cpu=True,
-    report_to="mlflow",
-    model_init_kwargs={"dtype": torch.float32},
-    # model_init_kwargs={"torch_dtype": torch.float32},
+    load_best_model_at_end=True,
+    metric_for_best_model="eval_loss",
+    greater_is_better=False,
+    seed=42,
+    use_cpu=not use_gpu,
+    bf16=use_gpu,
+    report_to="mlflow" if config.USE_MLFLOW else None,
+    model_init_kwargs={"dtype": torch.bfloat16 if use_gpu else torch.float32},
 )
 
-trainer: SFTTrainer = SFTTrainer(
-    model=BASE_MODEL,
+trainer = SFTTrainer(
+    model=config.BASE_MODEL,
     args=args,
     train_dataset=ds["train"],
     eval_dataset=ds["eval"],
     peft_config=peft_config,
 )
+
 trainer.train()
-trainer.save_model(str(OUTPUT_DIR / "qwen3-skills-0.6b-final"))
+trainer.save_model(str(config.OUTPUT_DIR / "qwen3-skills-0.6b-final"))
+
+test_metrics = trainer.evaluate(eval_dataset=ds["test"], metric_key_prefix="test")
+trainer.log_metrics("test", test_metrics)
+trainer.save_metrics("test", test_metrics)

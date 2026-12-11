@@ -16,15 +16,14 @@ from langchain_core.vectorstores import VectorStoreRetriever
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.messages import ToolMessage
 
+from langchain_mcp_adapters.tools import load_mcp_tools
+
 from mlflow.entities import SpanType
 
+import src.inferencing.skills as skills_module
+import src.inferencing.configuration as configuration_module
 
-import inferencing.skills as skills_module
-import inferencing.configuration as configuration_module
-
-import inferencing.mlflow_tracing as mlflow_tracing_module
-
-from langchain_mcp_adapters.tools import load_mcp_tools
+import src.inferencing.mlflow_tracing as mlflow_tracing_module
 
 logger = logging.getLogger(__name__)
 
@@ -274,6 +273,7 @@ class RAGApplication:
         Raises:
             ValueError: If the selected retriever is ``None``.
         """
+
         scope = "scoped" if skill in self.scoped_retrievers else "default"
         retriever = (
             self.scoped_retrievers.get(skill)

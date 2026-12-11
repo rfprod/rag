@@ -22,6 +22,17 @@ Using [commitizen cli](https://pypi.org/project/commitizen/) is mandatory.
 ```bash
 $ tree ./src
 ./src/
+├── dataset_forge
+│   ├── configuration.py
+│   ├── fs_util.py
+│   ├── skills_util.py
+│   ├── stages
+│   │   ├── fetch_skills.py
+│   │   ├── generate.py
+│   │   ├── seeds.py
+│   │   ├── split.py
+│   │   └── validate.py
+│   └── teacher.py
 ├── inferencing
 │   ├── api.py
 │   ├── app.py
@@ -37,7 +48,8 @@ $ tree ./src
 │       ├── index.html
 │       └── index.js
 └── training
-    ├── file_system_utils.py
+    ├── configuration.py
+    ├── fs_util.py
     ├── low_rank_adaptation.py
     └── start.sh
 ```
@@ -172,8 +184,8 @@ If tracing was enabled, start MLFlow server using the following command to inspe
 
 ```bash
 mlflow server \
-  --backend-store-uri sqlite:///$HOME/mlflow_artifacts/mlflow.db \
-  --default-artifact-root ~/mlflow_artifacts \
+  --backend-store-uri sqlite:///"$HOME"/mlflow_artifacts/mlflow.db \
+  --default-artifact-root "$HOME"/mlflow_artifacts \
   --host 127.0.0.1 \
   --port 5000
 ```
@@ -205,37 +217,7 @@ dvc status
 ```
 Example output:
 ```plaintext
-generate:
-        changed deps:
-                modified:           .data/seeds/seeds.jsonl
-                modified:           .data/skills
-                modified:           src/dataset_forge/cli.py
-                modified:           src/dataset_forge/skills.py
-                modified:           src/dataset_forge/stages.py
-                modified:           src/dataset_forge/teacher.py
-                new:                params.yaml
-        changed outs:
-                deleted:            .data/generated/raw.jsonl
-validate:
-        changed deps:
-                deleted:            .data/generated/raw.jsonl
-                modified:           src/dataset_forge/cli.py
-                modified:           src/dataset_forge/stages.py
-                new:                params.yaml
-        changed outs:
-                deleted:            .data/processed/clean.jsonl
-                deleted:            .data/reports/rejections.jsonl
-                deleted:            .data/reports/validation.json
-split:
-        changed deps:
-                deleted:            .data/processed/clean.jsonl
-                modified:           src/dataset_forge/cli.py
-                modified:           src/dataset_forge/stages.py
-                new:                params.yaml
-        changed outs:
-                deleted:            .data/final/train.jsonl
-                deleted:            .data/final/eval.jsonl
-                deleted:            .data/final/test.jsonl
+Data and pipelines are up to date.
 ```
 ---
 **Print DVC DAG**:
@@ -347,4 +329,20 @@ To install pinned versions skip the `compile` step and use the pre-compiled `req
 uv pip sync ./requirements-train.uv.txt --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
 ```
 
-2. `TBD`
+2. **Run training**
+
+```bash
+bash ./src/training/start.sh
+```
+
+3. **Inspect tracing results**
+
+If tracing was enabled, start MLFlow server using the following command to inspect traces.
+
+```bash
+mlflow server \
+  --backend-store-uri sqlite:///"$HOME"/mlflow_artifacts/mlflow.db \
+  --default-artifact-root "$HOME"/mlflow_artifacts \
+  --host 127.0.0.1 \
+  --port 5000
+```

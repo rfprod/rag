@@ -3,8 +3,8 @@ import re
 from langchain_ollama import ChatOllama
 from mlflow.entities import SpanType
 
-import inferencing.configuration as configuration_module
-import inferencing.mlflow_tracing as mlflow_tracing_module
+import src.inferencing.configuration as configuration_module
+import src.inferencing.mlflow_tracing as mlflow_tracing_module
 
 ROUTER_PROMPT = """Choose the single skill that best matches the user's question.
 

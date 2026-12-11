@@ -11,11 +11,11 @@ from mcp.client.streamable_http import streamable_http_client
 from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-import inferencing.app as rag_module
-import inferencing.configuration as configuration_module
-import inferencing.mcp_server as mcp_server_module
-import inferencing.skills as skills_module
-import inferencing.mlflow_tracing as mlflow_tracing_module
+import src.inferencing.app as rag_module
+import src.inferencing.configuration as configuration_module
+import src.inferencing.mcp_server as mcp_server_module
+import src.inferencing.skills as skills_module
+import src.inferencing.mlflow_tracing as mlflow_tracing_module
 
 mlflow_tracing_module.configure_tracing()
 
@@ -61,6 +61,7 @@ async def mcp_async_server_gateway_interface(
         protocol was not run, this function returns a 503 response with the
         body ``"MCP server is not ready."`` and does not forward the request.
     """
+
     if _mcp_async_server_gateway_interface is None:
         await PlainTextResponse("MCP server is not ready.", status_code=503)(
             scope, receive, send
@@ -76,6 +77,7 @@ async def _maintain_tool_session(stop: asyncio.Event) -> None:
     until the server is accepting connections, which happens after the
     lifespan yields.
     """
+
     rag_app = rag_module.rag_application
 
     if rag_app is None:
@@ -142,6 +144,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         ``_mcp_async_server_gateway_interface``. These are not reset during
         shutdown.
     """
+
     global mcp_service, _mcp_async_server_gateway_interface
 
     await rag_module.initialize()

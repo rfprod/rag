@@ -13,6 +13,7 @@ def file_exists(file_path: str) -> None:
         FileNotFoundError: If ``file_path`` does not exist.
         IsADirectoryError: If ``file_path`` is a directory rather than a file.
     """
+
     if Path(file_path).is_file():
         return None
 
