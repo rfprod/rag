@@ -54,7 +54,7 @@ print_help() {
     ${YELLOW}OMP_NUM_THREADS${NC} (default: number of logical CPUs) \n"
 
   echo -e "${NC_BOLD}FILES${NC} \n\
-    .data/train.jsonl, .data/eval.jsonl \n\
+    ${YELLOW}.data/final/eval.jsonl${NC}, ${YELLOW}.data/final/test.jsonl${NC}, ${YELLOW}.data/finaltrain.jsonl${NC} \n\
         Training and evaluation datasets. Both must be non-empty. \n\
     .models/<RUN_NAME>/ \n\
         Output directory for checkpoints and logs. \n"
@@ -147,7 +147,7 @@ check_dependencies() {
 check_dependencies
 
 check_datasets() {
-  for f in .data/train.jsonl .data/eval.jsonl; do
+  for f in .data/final/eval.jsonl .data/final/test.jsonl .data/final/train.jsonl; do
     if [[ ! -s "$f" ]]; then
       echo -e "${RED}[err]${NC} dataset ${NC_BOLD}$f${NC} is missing or empty." >&2
       exit 1
@@ -161,6 +161,7 @@ check_datasets
 start_mlflow() {
   local MLFLOW_HOST
   MLFLOW_HOST=127.0.0.1
+
   local MLFLOW_PORT
   MLFLOW_PORT=5000
 
@@ -171,11 +172,12 @@ start_mlflow() {
 
   echo -e "${YELLOW}[i]${NC} Starting ${NC_BOLD}MLflow${NC} server..."
   mkdir -p "$HOME/mlflow_artifacts"
+  echo "$HOME"
   mlflow server \
-    --backend-store-uri "sqlite:///$HOME/mlflow_artifacts/mlflow.db" \
-    --default-artifact-root "$HOME/mlflow_artifacts" \
-    --host "$MLFLOW_HOST" \
-    --port "$MLFLOW_PORT" >/dev/null 2>&1 &
+    --backend-store-uri sqlite:///"$HOME"/mlflow_artifacts/mlflow.db \
+    --default-artifact-root "$HOME"/mlflow_artifacts \
+    --host "${MLFLOW_HOST}" \
+    --port "${MLFLOW_PORT}" >/dev/null 2>&1 &
   MLFLOW_PID=$!
 
   local MLFLOW_WAIT
@@ -206,6 +208,7 @@ export RUN_NAME="${RUN_NAME:-qwen3-rag-$(date +%Y%m%d-%H%M%S)}"
 export MLFLOW_EXPERIMENT_NAME="${MLFLOW_EXPERIMENT_NAME:-rag-sft}"
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-$(getconf _NPROCESSORS_ONLN)}"
 export TOKENIZERS_PARALLELISM=false
+export USE_MLFLOW="$USE_MLFLOW"
 
 echo -e "${YELLOW}[i]${NC} Training ${NC_BOLD}${BASE_MODEL}${NC} on ${OMP_NUM_THREADS} threads with parameters:\n\
   ${NC_BOLD}EPOCHS=${NC}${EPOCHS} \n\

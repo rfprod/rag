@@ -4,10 +4,10 @@ import os
 
 from mcp.server import FastMCP
 
-import inferencing.app as rag_module
-import inferencing.skills as skills_module
-import inferencing.skill_router as skill_router_module
-import inferencing.configuration as configuration_module
+import src.inferencing.app as rag_module
+import src.inferencing.skills as skills_module
+import src.inferencing.skill_router as skill_router_module
+import src.inferencing.configuration as configuration_module
 
 
 class RAGApplicationMCP:

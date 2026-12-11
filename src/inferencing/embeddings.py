@@ -11,9 +11,9 @@ from langchain_qdrant import QdrantVectorStore
 from langchain_ollama import OllamaEmbeddings
 from mlflow.entities import SpanType
 
-import inferencing.skills as skills_module
-import inferencing.configuration as configuration_module
-import inferencing.mlflow_tracing as mlflow_tracing_module
+import src.inferencing.skills as skills_module
+import src.inferencing.configuration as configuration_module
+import src.inferencing.mlflow_tracing as mlflow_tracing_module
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +60,25 @@ def load_markdown_urls(urls: list[str]) -> list[Document]:
 
 @mlflow_tracing_module.trace(name="build_vector_store", span_type=SpanType.EMBEDDING)
 def build_vector_store(recreate: bool = False) -> QdrantVectorStore:
+    """Build a Qdrant vector store from the markdown documentation of each skill.
+
+    Loads the markdown pages for every skill URL, tags each document with its
+    skill name, and splits the documents into chunks of up to 250 tokens using
+    the tiktoken encoder. The chunks are embedded with the configured Ollama
+    embedding model and written to the configured Qdrant collection. Span
+    attributes describing the run (skill, document, and chunk counts, the
+    embedding model, and the collection name) are recorded for MLflow tracing.
+
+    Args:
+        recreate: If True, the Qdrant collection is deleted and recreated before
+            the documents are added. If False, the documents are added to the
+            existing collection. Defaults to False.
+
+    Returns:
+        A QdrantVectorStore backed by the configured collection, populated with
+        the embedded document chunks.
+    """
+
     logger.info(f"Building vector store with recreate = {recreate}.")
 
     docs_list: list[Document] = []
@@ -101,6 +120,17 @@ def build_vector_store(recreate: bool = False) -> QdrantVectorStore:
 
 
 def main() -> None:
+    """Run the vector store build from the command line.
+
+    Parses the command-line arguments and calls build_vector_store with the
+    parsed recreate flag. Pass --recreate to delete and rebuild the Qdrant
+    collection before the documents are embedded. Without it, the documents
+    are added to the existing collection.
+
+    Returns:
+        None. The vector store is built as a side effect.
+    """
+
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--recreate",

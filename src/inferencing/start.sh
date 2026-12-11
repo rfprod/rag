@@ -251,10 +251,16 @@ enable_mlflow_tracing() {
     local MLFLOW_PORT
     MLFLOW_PORT=5000
 
+    if ! command -v mlflow >/dev/null 2>&1; then
+      echo -e "${RED}[err]${NC} ${NC_BOLD}mlflow${NC} is not on PATH." >&2
+      exit 1
+    fi
+
     echo -e "${YELLOW}[i]${NC} Starting ${NC_BOLD}MLflow${NC} server..."
+    mkdir -p "$HOME/mlflow_artifacts"
     mlflow server \
       --backend-store-uri sqlite:///"$HOME"/mlflow_artifacts/mlflow.db \
-      --default-artifact-root ~/mlflow_artifacts \
+      --default-artifact-root "$HOME"/mlflow_artifacts \
       --host "${MLFLOW_HOST}" \
       --port "${MLFLOW_PORT}" &
     MLFLOW_PID=$!
