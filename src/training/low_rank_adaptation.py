@@ -65,7 +65,7 @@ args = SFTConfig(
     seed=42,
     use_cpu=not use_gpu,
     bf16=use_gpu,
-    report_to="mlflow" if config.USE_MLFLOW else None,
+    report_to="mlflow" if config.ENABLE_TRACING else None,
     model_init_kwargs={"dtype": torch.bfloat16 if use_gpu else torch.float32},
 )
 

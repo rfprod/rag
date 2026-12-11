@@ -27,7 +27,7 @@ print_help() {
     ${SCRIPT_NAME} - Run LoRA supervised fine-tuning on the RAG dataset. \n"
 
   echo -e "${NC_BOLD}SYNOPSIS${NC} \n\
-    ./${SCRIPT_NAME} [${YELLOW}-h${NC} | ${YELLOW}--help${NC}] [${YELLOW}--mlflow${NC}] [${YELLOW}ENV_VAR${NC}=<value> ...] \n"
+    ./${SCRIPT_NAME} [${YELLOW}-h${NC} | ${YELLOW}--help${NC}] [${YELLOW}--trace${NC}] [${YELLOW}ENV_VAR${NC}=<value> ...] \n"
 
   echo -e "${NC_BOLD}DESCRIPTION${NC} \n\
     Checks the virtual environment, the training dependencies, and the \n\
@@ -37,7 +37,7 @@ print_help() {
   echo -e "${NC_BOLD}OPTIONS${NC} \n\
     ${YELLOW}-h${NC}, ${YELLOW}--help${NC} \n\
         Show this help message and exit. \n\
-    ${YELLOW}--mlflow${NC} \n\
+    ${YELLOW}--trace${NC} \n\
         Start a local MLflow server at http://127.0.0.1:5000 and log the run to it. \n\
         Without this flag, MLflow uses its default local store. \n"
 
@@ -61,13 +61,13 @@ print_help() {
 
   echo -e "${NC_BOLD}PREREQUISITES${NC} \n\
     - Python virtual environment with requirements-train.txt installed \n\
-    - mlflow available on PATH (only if using --mlflow) \n"
+    - mlflow available on PATH (only if using --trace) \n"
 
   echo -e "${NC_BOLD}EXAMPLES${NC} \n\
     Train with defaults: \n\
         ./${SCRIPT_NAME} \n\
     Quick pipeline test on the smaller model, logged to MLflow: \n\
-        ${YELLOW}BASE_MODEL${NC}=Qwen/Qwen3-0.6B ${YELLOW}EPOCHS${NC}=1 ./${SCRIPT_NAME} --mlflow \n\
+        ${YELLOW}BASE_MODEL${NC}=Qwen/Qwen3-0.6B ${YELLOW}EPOCHS${NC}=1 ./${SCRIPT_NAME} --trace \n\
     Named run with a different learning rate: \n\
         ${YELLOW}RUN_NAME${NC}=exp-lr1e4 ${YELLOW}LEARNING_RATE${NC}=1e-4 ./${SCRIPT_NAME} \n"
 
@@ -75,15 +75,15 @@ print_help() {
     0 on success, 1 on error (missing environment, dependencies, or data). \n"
 }
 
-USE_MLFLOW=0
+ENABLE_TRACING=0
 for arg in "$@"; do
   case "$arg" in
     -h|--help)
       print_help
       exit 0
       ;;
-    --mlflow)
-      USE_MLFLOW=1
+    --trace)
+      ENABLE_TRACING=1
       ;;
     *)
       echo -e "${RED}[err]${NC} unknown option: ${NC_BOLD}$arg${NC}" >&2
@@ -196,7 +196,7 @@ start_mlflow() {
   echo -e "${GREEN}[ok]${NC} ${NC_BOLD}MLflow${NC} is running at ${MLFLOW_TRACKING_URI}"
 }
 
-if [[ "$USE_MLFLOW" == "1" ]]; then
+if [[ "$ENABLE_TRACING" == "1" ]]; then
   start_mlflow
 fi
 
@@ -208,7 +208,7 @@ export RUN_NAME="${RUN_NAME:-qwen3-rag-$(date +%Y%m%d-%H%M%S)}"
 export MLFLOW_EXPERIMENT_NAME="${MLFLOW_EXPERIMENT_NAME:-rag-sft}"
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-$(getconf _NPROCESSORS_ONLN)}"
 export TOKENIZERS_PARALLELISM=false
-export USE_MLFLOW="$USE_MLFLOW"
+export ENABLE_TRACING="$ENABLE_TRACING"
 
 echo -e "${YELLOW}[i]${NC} Training ${NC_BOLD}${BASE_MODEL}${NC} on ${OMP_NUM_THREADS} threads with parameters:\n\
   ${NC_BOLD}EPOCHS=${NC}${EPOCHS} \n\
