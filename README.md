@@ -82,7 +82,7 @@ $ tree ./src
 
 **Virtual environment**
 
-It is recommended to use a virtual environment to work on this project. All firther instructions assume a virtual environment has been created and activated.
+It is recommended to use a virtual environment to work on this project. All further instructions assume a virtual environment has been created and activated.
 
 ```bash
 python3 -m venv ~/path-to-venv; \
@@ -323,7 +323,7 @@ uv pip compile requirements-train.txt --index-strategy unsafe-best-match --outpu
   uv pip sync ./requirements-train.uv.txt --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
 ```
 
-To install pinned versions skip the `compile` step and use the pre-compiled `requirements.uv.txt` located in the repository:
+To install pinned versions skip the `compile` step and use the pre-compiled `requirements-train.uv.txt` located in the repository:
 
 ```bash
 uv pip sync ./requirements-train.uv.txt --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
