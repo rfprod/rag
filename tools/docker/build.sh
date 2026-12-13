@@ -14,6 +14,7 @@ CONTAINER_REGISTRY=rfprod/rag
 ##
 declare -A APPLICATIONS=(
   ["api"]="api"
+  ["tritonserver-cpu"]="tritonserver-cpu"
 )
 
 ##

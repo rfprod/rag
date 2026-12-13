@@ -51,6 +51,7 @@ $ tree ./src
     ├── configuration.py
     ├── fs_util.py
     ├── low_rank_adaptation.py
+    ├── merge.py
     └── start.sh
 ```
 
@@ -91,7 +92,7 @@ python3 -m venv ~/path-to-venv; \
 
 ### Inferencing
 
-1. **Dependencies**
+#### 1. **Dependencies**
 
 Compile requirements using `uv`, updating unpinned versions, and install compiled requirements containing pinned versions:
 
@@ -106,7 +107,7 @@ To install pinned versions skip the `compile` step and use the pre-compiled `req
 uv pip sync ./requirements.uv.txt
 ```
 
-2. **Environment variables**
+#### 2. **Environment variables**
 
 In the project root, create a `.env` file with the following content
 
@@ -119,7 +120,7 @@ OLLAMA_MODEL="qwen3:4b"
 OLLAMA_EMBEDDING_MODEL="qwen3-embedding:0.6b"
 ```
 
-3. **Startup script**
+#### 3. **Startup script**
 
 The following startup script automatically executed the routines required to run the application.
 
@@ -175,10 +176,9 @@ StreamableHTTP session manager started
 INFO:     Application startup complete.
 ```
 
-4. **Open in your browser** [http://127.0.0.1:8000/ui](http://127.0.0.1:8000/ui)
+#### 4. **Open in your browser** [http://127.0.0.1:8000/ui](http://127.0.0.1:8000/ui)
 
-
-5. **Inspect tracing results**
+#### 5. **Inspect tracing results**
 
 If tracing was enabled, start MLFlow server using the following command to inspect traces.
 
@@ -192,7 +192,7 @@ mlflow server \
 
 ### Dataset Forge
 
-1. **Dependencies**
+#### 1. **Dependencies**
 
 Compile requirements using `uv`, updating unpinned versions, and install compiled requirements containing pinned versions:
 
@@ -209,7 +209,7 @@ uv pip sync ./requirements.uv.txt
 
 This step depends on [DVC](https://doc.dvc.org). [Install from repository](https://doc.dvc.org/install/linux#install-from-repository) is the recommended way to set it up.
 
-2. Execute the data pipeline stages
+#### 2. Execute the data pipeline stages
 
 **Check  DVC status**:
 ```bash
@@ -314,7 +314,7 @@ dvc status split
 
 `!!! IMPORTANT !!!` [**Training**](#training) depends on [**Dataset Forge**](#dataset-forge) which must be completed first.
 
-1. **Dependencies**
+#### 1. **Dependencies**
 
 Compile requirements using `uv`, updating unpinned versions, and install compiled requirements containing pinned versions:
 
@@ -329,7 +329,7 @@ To install pinned versions skip the `compile` step and use the pre-compiled `req
 uv pip sync ./requirements-train.uv.txt --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
 ```
 
-2. **Run training**
+#### 2. **Run training**
 
 ```bash
 # always inspect shell scripts before running them on your machine
@@ -337,7 +337,7 @@ bash src/training/start.sh
 # bash src/training/start.sh --trace # enable MLFlow tracing
 ```
 
-3. **Inspect tracing results**
+#### 3. **Inspect tracing results**
 
 If tracing was enabled, start MLFlow server using the following command to inspect traces.
 
@@ -348,3 +348,49 @@ mlflow server \
   --host 127.0.0.1 \
   --port 5000
 ```
+
+### Testing
+
+#### 1. Build the `tritonserver-cpu` container image
+
+```bash
+bash ./tools/docker/build.sh tritonserver-cpu development
+```
+
+#### 2. Start the `tritonserver-cpu` container
+
+```bash
+bash ./tools/triton/start.sh
+```
+
+#### 3. Test the `tritonserver-cpu`
+
+##### 3.1 **`infer` endpoint**
+
+```bash
+curl -s -X POST localhost:8000/v2/models/qwen3-skills-0.6b/infer \
+  -H 'Content-Type: application/json' \
+  -d '{"inputs":[{"name":"text_input","shape":[1],"datatype":"BYTES","data":["Say hello in one sentence."]}]}'
+```
+
+##### 3.2 **`generate` endpoint**
+
+###### Plain prompt
+
+```bash
+curl -X POST localhost:8000/v2/models/qwen3-skills-0.6b/generate \
+  -d '{"text_input": "Explain in two sentences what a LoRA adapter is.", "parameters": {"stream": false, "temperature": 0.7, "max_tokens": 150}}'
+```
+
+A successful reply confirms that the server loaded the model and can generate text.
+
+###### RAG-style prompt
+
+This sends a question along with retrieved context, and instructs the model to answer only from that context:
+
+```bash
+curl -X POST localhost:8000/v2/models/qwen3-skills-0.6b/generate \
+  -d '{"text_input": "Answer the question using only the context below. If the context does not contain the answer, say so.\n\nContext:\n- LoRA freezes the original model weights and trains small low-rank matrices that are added to selected layers.\n- Merging a LoRA adapter folds those matrices into the base weights, producing a single standard model.\n\nQuestion: Why would someone merge a LoRA adapter before deployment?\n\nAnswer:", "parameters": {"stream": false, "temperature": 0.2, "max_tokens": 200}}'
+```
+
+The lower temperature makes answers more deterministic, which generally suits grounded question answering. In a real pipeline, your retriever would fill in the context block with the relevant passages.

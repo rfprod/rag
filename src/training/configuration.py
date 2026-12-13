@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 from datetime import datetime
+import torch
 
 PROJECT_ROOT: Path = Path(__file__).resolve().parents[2]
 """
@@ -22,7 +23,7 @@ BASE_MODEL: str = os.environ.get("BASE_MODEL", "Qwen/Qwen3-0.6B")
 Hugging Face model ID of the pretrained model to fine-tune. Overridable with the BASE_MODEL environment variable.
 """
 
-ENABLE_TRACING: bool = False if os.environ.get("ENABLE_TRACING", "0") is "0" else True
+ENABLE_TRACING: bool = False if os.environ.get("ENABLE_TRACING", "0") == "0" else True
 """
 Indicates that MLFlow tracing is enabled and results should be reported.
 """
@@ -52,6 +53,31 @@ OUTPUT_DIR: Path = MODELS_DIR / RUN_NAME
 Directory for this run's checkpoints and final model, located at MODELS_DIR/RUN_NAME.
 """
 
+LORA_CHECKPOINT_DIR: str = "qwen3-skills-0.6b"
+"""
+Low Rank Adaptation checkpoint model directory.
+"""
+
+LORA_FINAL_DIR: str = "qwen3-skills-0.6b-final"
+"""
+Low Rank Adaptation final model directory.
+"""
+
+LORA_MERGED_DIR: str = "qwen3-skills-0.6b-merged"
+"""
+Low Rank Adaptation merged model directory.
+"""
+
+OUTPUT_DIR_LORA_CHECKPOINT: str = str(OUTPUT_DIR / LORA_CHECKPOINT_DIR)
+"""
+Directory for this run's checkpoints.
+"""
+
+OUTPUT_DIR_LORA_FINAL: str = str(OUTPUT_DIR / LORA_FINAL_DIR)
+"""
+Directory for this run's final model.
+"""
+
 EVAL_DATA: str = str(DATA_DIR / "final/eval.jsonl")
 """
 Path to the evaluation dataset, a JSON Lines file.
@@ -66,3 +92,6 @@ TRAIN_DATA: str = str(DATA_DIR / "final/train.jsonl")
 """
 Path to the training dataset, a JSON Lines file.
 """
+
+
+TORCH_DTYPE: torch.dtype = torch.bfloat16
