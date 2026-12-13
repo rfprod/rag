@@ -41,7 +41,7 @@ peft_config = LoraConfig(
 use_gpu = torch.cuda.is_available()
 
 args = SFTConfig(
-    output_dir=str(config.OUTPUT_DIR / "qwen3-skills-0.6b"),
+    output_dir=str(config.OUTPUT_DIR_LORA_CHECKPOINT),
     num_train_epochs=config.EPOCHS,
     per_device_train_batch_size=1,
     per_device_eval_batch_size=1,
@@ -65,7 +65,7 @@ args = SFTConfig(
     seed=42,
     use_cpu=not use_gpu,
     bf16=use_gpu,
-    report_to="mlflow" if config.ENABLE_TRACING else None,
+    report_to="mlflow" if config.ENABLE_TRACING else "none",
     model_init_kwargs={"dtype": torch.bfloat16 if use_gpu else torch.float32},
 )
 
@@ -78,7 +78,7 @@ trainer = SFTTrainer(
 )
 
 trainer.train()
-trainer.save_model(str(config.OUTPUT_DIR / "qwen3-skills-0.6b-final"))
+trainer.save_model(str(config.OUTPUT_DIR_LORA_FINAL))
 
 test_metrics = trainer.evaluate(eval_dataset=ds["test"], metric_key_prefix="test")
 trainer.log_metrics("test", test_metrics)
