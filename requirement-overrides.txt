@@ -1,0 +1,6 @@
+# This file should be used with `uv` to resolve conflicts.
+#
+# Example:
+# uv pip compile requirements.txt --override requirement-overrides.txt -o requirements-uv.txt
+
+numpy>=2
