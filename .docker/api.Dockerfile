@@ -1,4 +1,4 @@
-FROM ollama/ollama:0.40.19
+FROM ollama/ollama:0.40.21
 
 ##
 # This container image needs three environment variables provided at runtime to operate:
