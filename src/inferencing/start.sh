@@ -24,6 +24,7 @@ print_help() {
 
   echo -e "${NC_BOLD}SYNOPSIS${NC} \n\
     ./${SCRIPT_NAME} [${YELLOW}-h${NC} | ${YELLOW}--help${NC}] \n\
+    ./${SCRIPT_NAME} [${YELLOW}${YELLOW}--trace${NC}] \n\
     [${YELLOW}QDRANT_IMAGE${NC}=<image>] [${YELLOW}FORCE_PULL_QDRANT${NC}=0|1] [${YELLOW}CREATE_EMBEDDINGS${NC}=0|1] \n\
     [${YELLOW}QDRANT_API_KEY${NC}=<key>] [${YELLOW}QDRANT_API_KEY_READ_ONLY${NC}=<key>] ./${SCRIPT_NAME} \n"
 
@@ -61,7 +62,7 @@ print_help() {
         Set to 1 to pull the Qdrant image even if it already exists locally. \n\
     \n\
     ${YELLOW}CREATE_EMBEDDINGS${NC} (default: 1) \n\
-        Set to 1 to run python3 ./src/embeddings.py before starting the API. \n\
+        Set to 1 to run python3 -m src.inferencing.embeddings before starting the API. \n\
         Set to 0 to skip this step. \n"
 
   echo -e "${NC_BOLD}FILES${NC} \n\
@@ -71,7 +72,7 @@ print_help() {
           ${YELLOW}QDRANT_API_KEY${NC}=your-admin-key \n\
           ${YELLOW}QDRANT_API_KEY_READ_ONLY${NC}=your-read-only-key \n\
     \n\
-    src/embeddings.py \n\
+    src/inferencing/embeddings.py \n\
         Embedding script, required when CREATE_EMBEDDINGS=1. \n\
     \n\
     api.py \n\
@@ -87,6 +88,8 @@ print_help() {
   echo -e "${NC_BOLD}EXAMPLES${NC} \n\
     Start Qdrant and the API with default settings: \n\
         ./${SCRIPT_NAME} \n\
+    Start Qdrant and the API and enable MLFlow tracing: \n\
+        ./${SCRIPT_NAME} ${YELLOW}--trace${NC} \n\
     Skip embedding creation: \n\
         ${YELLOW}CREATE_EMBEDDINGS${NC}=0 ./${SCRIPT_NAME} \n\
     Use a specific image tag and force a fresh pull: \n\
@@ -237,7 +240,7 @@ enable_mlflow_tracing() {
 
   for arg in "$@"; do
     case "$arg" in
-      --trace) ENABLE_TRACING=1 ;;
+      -t | --trace) ENABLE_TRACING=1 ;;
     esac
   done
 
@@ -288,7 +291,7 @@ create_embeddings() {
 
   if [[ "$EMBEDDINGS" == "1" ]]; then
     echo -e "${YELLOW}[i]${NC} ${NC_BOLD}EMBEDDINGS=1${NC} set, creating embeddings..."
-    python3 ./src/embeddings.py --recreate
+    python3 -m src.inferencing.embeddings --recreate
   fi
 }
 
@@ -321,6 +324,10 @@ docker ps | grep qdrant
 echo -e "${YELLOW}[i]${NC} ${NC_BOLD}Qdrant${NC} version check:"
 curl -H "api-key: $QDRANT_API_KEY_READ_ONLY" http://localhost:6333 | grep version
 
-cd "$(dirname "$0")" || exit 1
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+cd "$PROJECT_ROOT"
 
-uvicorn api:app --reload
+# cd "$(dirname "$0")" || exit 1
+
+uvicorn src.inferencing.api:app --reload

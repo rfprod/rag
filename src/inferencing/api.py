@@ -3,6 +3,7 @@ import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Optional
+from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, responses, staticfiles
@@ -165,9 +166,21 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             await tool_task
 
 
+BASE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = BASE_DIR / "static"
+
+if not STATIC_DIR.is_dir():
+    raise RuntimeError(
+        f"Static directory not found: {STATIC_DIR}.\nThis file should be used as:\n - `uvicorn src.inferencing.api:app --reload`\n - `python3 -m src.inferencing.api`"
+    )
+
 app = FastAPI(lifespan=lifespan)
 
-app.mount("/static", staticfiles.StaticFiles(directory="static"), name="static")
+app.mount(
+    "/static",
+    staticfiles.StaticFiles(directory=STATIC_DIR),
+    name="static",
+)
 
 app.mount("/mcp", mcp_async_server_gateway_interface)
 
@@ -290,7 +303,7 @@ async def ui():
         this function runs.
     """
 
-    return responses.FileResponse("static/index.html")
+    return responses.FileResponse(STATIC_DIR / "index.html")
 
 
 if __name__ == "__main__":
