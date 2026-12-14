@@ -220,3 +220,5 @@ echo -e "${YELLOW}[i]${NC} Training ${NC_BOLD}${BASE_MODEL}${NC} on ${OMP_NUM_TH
   ${NC_BOLD}TOKENIZERS_PARALLELISM=${NC}${TOKENIZERS_PARALLELISM} \n"
 
 python3 -m src.training.low_rank_adaptation
+
+python3 -m src.training.merge

@@ -97,8 +97,8 @@ python3 -m venv ~/path-to-venv; \
 Compile requirements using `uv`, updating unpinned versions, and install compiled requirements containing pinned versions:
 
 ```bash
-  uv pip compile requirements.txt --output-file requirements.uv.txt; \
-  uv pip sync ./requirements.uv.txt
+uv pip compile requirements.txt --overrides requirement-overrides.txt --output-file requirements.uv.txt
+uv pip sync ./requirements.uv.txt
 ```
 
 To install pinned versions skip the `compile` step and use the pre-compiled `requirements.uv.txt` located in the repository:
@@ -197,8 +197,8 @@ mlflow server \
 Compile requirements using `uv`, updating unpinned versions, and install compiled requirements containing pinned versions:
 
 ```bash
-  uv pip compile requirements.txt --output-file requirements.uv.txt; \
-  uv pip sync ./requirements.uv.txt
+uv pip compile requirements.txt --overrides requirement-overrides.txt --output-file requirements.uv.txt
+uv pip sync ./requirements.uv.txt
 ```
 
 To install pinned versions skip the `compile` step and use the pre-compiled `requirements.uv.txt` located in the repository:
@@ -319,8 +319,8 @@ dvc status split
 Compile requirements using `uv`, updating unpinned versions, and install compiled requirements containing pinned versions:
 
 ```bash
-uv pip compile requirements-train.txt --index-strategy unsafe-best-match --output-file requirements-train.uv.txt \
-  uv pip sync ./requirements-train.uv.txt --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
+uv pip compile requirements-train.txt --index-strategy unsafe-best-match --overrides requirement-overrides.txt --output-file requirements-train.uv.txt
+uv pip sync ./requirements-train.uv.txt --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
 ```
 
 To install pinned versions skip the `compile` step and use the pre-compiled `requirements-train.uv.txt` located in the repository:
@@ -351,15 +351,19 @@ mlflow server \
 
 ### Testing
 
+`!!! IMPORTANT !!!` [**Testing**](#testing) depends on [**Training**](#training) which must be completed first.
+
 #### 1. Build the `tritonserver-cpu` container image
 
 ```bash
+# always inspect shell scripts before running them on your machine
 bash ./tools/docker/build.sh tritonserver-cpu development
 ```
 
 #### 2. Start the `tritonserver-cpu` container
 
 ```bash
+# always inspect shell scripts before running them on your machine
 bash ./tools/triton/start.sh
 ```
 
