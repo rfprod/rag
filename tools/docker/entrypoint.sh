@@ -31,4 +31,5 @@ done
 ollama pull qwen3-embedding:0.6b
 ollama pull qwen3:4b
 ollama list
-python /app/src/api.py
+
+exec python3 -m uvicorn src.inferencing.api:app --host 0.0.0.0 --port 8000

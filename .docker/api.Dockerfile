@@ -15,14 +15,13 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 WORKDIR /app
 
-COPY /src/inferencing ./src
-COPY /src/inferencing/static ./static
+COPY /src/inferencing ./src/inferencing
 COPY /requirements.txt ./
 COPY /tools/docker/entrypoint.sh ./
 RUN chmod +x ./entrypoint.sh
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends software-properties-common gnupg dirmngr ca-certificates \
+    && apt-get install -y --no-install-recommends software-properties-common gnupg dirmngr curl ca-certificates \
     && add-apt-repository -y ppa:deadsnakes/ppa \
     && apt-get update \
     && apt-get install -y --no-install-recommends python3.12 python3.12-venv \
@@ -30,7 +29,8 @@ RUN apt-get update \
     && python3.12 --version \
     && python3.12 -m venv /opt/venv
 
-ENV PATH="/opt/venv/bin:$PATH"
+ENV PATH="/opt/venv/bin:$PATH" \
+  PYTHONPATH=/app
 
 RUN python -m pip install --no-cache-dir -r ./requirements.txt \
     && rm -rf /var/lib/apt/lists/*

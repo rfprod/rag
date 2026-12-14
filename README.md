@@ -180,7 +180,9 @@ INFO:     Application startup complete.
 
 #### 5. **Inspect tracing results**
 
-If tracing was enabled, start MLFlow server using the following command to inspect traces.
+If tracing was enabled using `-t` or `--trace`, open [http://localhost:5000/](http://localhost:5000/) to inspect traces from the past runs and the current run.
+
+Otherwise, start MLFlow server using the following command to inspect traces from the past runs.
 
 ```bash
 mlflow server \
@@ -398,3 +400,19 @@ curl -X POST localhost:8000/v2/models/qwen3-skills-0.6b/generate \
 ```
 
 The lower temperature makes answers more deterministic, which generally suits grounded question answering. In a real pipeline, your retriever would fill in the context block with the relevant passages.
+
+
+### Containerized RAG application
+
+#### 1. Build the application container
+
+```bash
+# always inspect shell scripts before running them on your machine
+bash ./tools/docker/build.sh api development
+```
+
+#### 2. Run the application
+
+```bash
+bash ./tools/docker/run.sh api-development
+```
