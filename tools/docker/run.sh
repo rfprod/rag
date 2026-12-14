@@ -137,7 +137,7 @@ run_container() {
   IMAGE_NAME=${IMAGES[$APP_NAME]}
 
   local PORTS_MAP
-  PORTS_MAP=${PORT_MAPPING[$APP_NAME]:-"8080:8080"}
+  PORTS_MAP=${PORT_MAPPING[$APP_NAME]:-"8000:8000"}
 
   if [ -z "$IMAGE_NAME" ]; then
     print_error_title "Application is not supported"
