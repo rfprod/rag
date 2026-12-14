@@ -55,29 +55,36 @@ $ tree ./src
     └── start.sh
 ```
 
-**`inferencing/api.py`**: FastAPI entry point that serves the RAG application's HTTP endpoints (`/`, `/skills`, `/tools`, `/ui`), mounts the static files and the MCP server at `/mcp`, and manages startup and shutdown of the RAG and MCP components.
-
-**`inferencing/app.py`**: Core RAG logic that connects to Qdrant and Ollama, builds skill-scoped retrievers, runs the question-answering chain with optional MCP tool calls, and cleans the model output.
-
-**`inferencing/configuration.py`**: Central settings module that loads environment variables from .env and defines defaults for Qdrant, Ollama, concurrency, retrieval, and MCP connection values. The MCP client URL is built from the application host and port.
-
-**`inferencing/embeddings.py`**: Indexing script that downloads the Markdown files listed in skills.py, splits them into chunks of about 250 tokens, embeds them with Ollama, and writes them to a Qdrant collection tagged with each document's skill.
-
-**`inferencing/mcp_server.py`**: Wraps the RAG application in a `FastMCP` server and registers five tools: `ask_knowledge_base`, `search_documents`, `list_skills`, `current_time`, and `read_file`. Blocking RAG calls run in worker threads under the same semaphore as the REST API, and `api.py` mounts the server at `/mcp`.
-
-**`inferencing/mlflow_tracing.py`**: Provides opt-in MLflow tracing helpers controlled by the `RAG_MLFLOW_TRACING` environment variable, which enables tracing only when set to `1`, `true`, `yes`, or `on`. It exposes `@trace` for decorating functions with a named span and span type, `trace_methods` for wrapping every public method of a class as `<ClassName>.<method_name>`, and `set_span_attributes` for recording key-value data on the active span. `configure_tracing` sets the MLflow tracking URI, activates the `VECTOR_NAME` experiment from `configuration.py`, and calls `mlflow.autolog()`; it should run once at startup. When tracing is disabled, the decorators return the original functions unchanged and no MLflow calls are made.
-
-**`inferencing/skill_router.py`**: Chooses the most relevant skill for a question by asking a small local Ollama model to pick one from the list of skills. Replies that don't match a known skill return `None`, so the default retriever is used.
-
-**`inferencing/skills.py`**: Defines `skill_urls`, a mapping from each skill's `SKILL.md` URL to the skill name used to tag its chunks in Qdrant. The indexing script downloads these files, and the API, MCP server, and router use the names.
-
-**`inferencing/start.sh`**: Starts the full local stack. It checks for an active Python virtual environment, installs Ollama if needed, and pulls the models `qwen3-embedding:0.6b`, `qwen3:1.7b`, and `qwen3:4b`. It then starts a Qdrant container named `qdrant-rag-app` with data stored in `~/qdrant`, optionally runs `src/embeddings.py`, waits for Qdrant to respond, and starts the API with `uvicorn api:app --reload`. Stopping the script stops and removes the Qdrant container and the `app-rag-net` network. It requires Docker, `curl`, and the `QDRANT_API_KEY` and `QDRANT_API_KEY_READ_ONLY` values, either in `.env` or the environment.
-
-**`inferencing/static/index.css`**: Styles the browser UI served at `/ui`. It provides a centred card layout, the question textarea, the skill selector, the submit button with a disabled state, and the result and error panels.
-
-**`inferencing/static/index.html`**: Is the markup for the browser UI served at `/ui`. It provides a question form with a textarea, a skill selector, and an Ask button, plus hidden containers for the answer and any error message. It loads `index.css` and `index.js` from `/static/`.
-
-**`inferencing/static/index.js`**: Drives the browser UI. On load, it fills the skill dropdown from `/skills`. On submit, it sends the question and selected skill to `/`, then shows the answer or an error message while the request runs.
+| File                                   | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dataset_forge/configuration.py`       | Defines the paths for every dataset stage, such as `.data/seeds/seeds.jsonl`, `.data/generated/raw.jsonl`, and `.data/final`, and loads `params.yaml` into a `PARAMS` dictionary.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `dataset_forge/fs_util.py`             | Provides `write_jsonl` and `read_jsonl` helpers that read and write UTF-8 JSON Lines files.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `dataset_forge/skills_util.py`         | Provides `load_skills`, which recursively reads every `.md` skill file under a directory and returns its ID, a truncated SHA-256 hash, and its text.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `dataset_forge/teacher.py`             | Provides a `chat` function that sends messages to a teacher model through Ollama, with fixed settings for temperature, seed, context size (8192 tokens), and optional JSON output.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `dataset_forge/stages/fetch_skills.py` | Downloads each skill file listed in `params.yaml`, verifies its SHA-256 digest, and saves it under `.data/skills`. It skips files that already match, and it raises an error on a digest mismatch.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `dataset_forge/stages/seeds.py`        | Asks the teacher model to write user requests for each skill, until each skill has 100 unique prompts. It saves progress to a partial file so it can resume, and it writes the final `seeds.jsonl`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `dataset_forge/stages/generate.py`     | Sends each seed prompt to the teacher model with the skill specification as the system message, and saves each answer as a user-assistant pair in `raw.jsonl`. It also resumes from a partial file and drops stale records.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `dataset_forge/stages/validate.py`     | Removes `<think>` blocks from each answer, rejects answers outside the configured length limits, and rejects duplicate prompts. It writes the kept rows to `clean.jsonl`, the rejected rows and reasons to `rejections.jsonl`, and summary counts to `validation.json`.                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `dataset_forge/stages/split.py`        | Shuffles each skill's rows with the configured seed, then splits them into train, eval, and test sets by the configured fractions, with at least one row per split per skill.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+|                                        |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `inferencing/api.py`                   | FastAPI entry point that serves the RAG application's HTTP endpoints (`/`, `/skills`, `/tools`, `/ui`), mounts the static files and the MCP server at `/mcp`, and manages startup and shutdown of the RAG and MCP components.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `inferencing/app.py`                   | Core RAG logic that connects to Qdrant and Ollama, builds skill-scoped retrievers, runs the question-answering chain with optional MCP tool calls, and cleans the model output.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `inferencing/configuration.py`         | Central settings module that loads environment variables from .env and defines defaults for Qdrant, Ollama, concurrency, retrieval, and MCP connection values. The MCP client URL is built from the application host and port.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `inferencing/embeddings.py`            | Indexing script that downloads the Markdown files listed in skills.py, splits them into chunks of about 250 tokens, embeds them with Ollama, and writes them to a Qdrant collection tagged with each document's skill.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `inferencing/mcp_server.py`            | Wraps the RAG application in a `FastMCP` server and registers five tools: `ask_knowledge_base`, `search_documents`, `list_skills`, `current_time`, and `read_file`. Blocking RAG calls run in worker threads under the same semaphore as the REST API, and `api.py` mounts the server at `/mcp`.                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `inferencing/mlflow_tracing.py`        | Provides opt-in MLflow tracing helpers controlled by the `RAG_MLFLOW_TRACING` environment variable, which enables tracing only when set to `1`, `true`, `yes`, or `on`. It exposes `@trace` for decorating functions with a named span and span type, `trace_methods` for wrapping every public method of a class as `<ClassName>.<method_name>`, and `set_span_attributes` for recording key-value data on the active span. `configure_tracing` sets the MLflow tracking URI, activates the `VECTOR_NAME` experiment from `configuration.py`, and calls `mlflow.autolog()`; it should run once at startup. When tracing is disabled, the decorators return the original functions unchanged and no MLflow calls are made. |
+| `inferencing/skill_router.py`          | Chooses the most relevant skill for a question by asking a small local Ollama model to pick one from the list of skills. Replies that don't match a known skill return `None`, so the default retriever is used.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `inferencing/skills.py`                | Defines `skill_urls`, a mapping from each skill's `SKILL.md` URL to the skill name used to tag its chunks in Qdrant. The indexing script downloads these files, and the API, MCP server, and router use the names.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `inferencing/start.sh`                 | Starts the full local stack. It checks for an active Python virtual environment, installs Ollama if needed, and pulls the models `qwen3-embedding:0.6b`, `qwen3:1.7b`, and `qwen3:4b`. It then starts a Qdrant container named `qdrant-rag-app` with data stored in `~/qdrant`, optionally runs `src/embeddings.py`, waits for Qdrant to respond, and starts the API with `uvicorn api:app --reload`. Stopping the script stops and removes the Qdrant container and the `app-rag-net` network. It requires Docker, `curl`, and the `QDRANT_API_KEY` and `QDRANT_API_KEY_READ_ONLY` values, either in `.env` or the environment.                                                                                           |
+| `inferencing/static/index.css`         | Styles the browser UI served at `/ui`. It provides a centred card layout, the question textarea, the skill selector, the submit button with a disabled state, and the result and error panels.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `inferencing/static/index.html`        | Is the markup for the browser UI served at `/ui`. It provides a question form with a textarea, a skill selector, and an Ask button, plus hidden containers for the answer and any error message. It loads `index.css` and `index.js` from `/static/`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `inferencing/static/index.js`          | Drives the browser UI. On load, it fills the skill dropdown from `/skills`. On submit, it sends the question and selected skill to `/`, then shows the answer or an error message while the request runs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+|                                        |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `training/configuration.py`            | Holds training settings such as the base model (`Qwen/Qwen3-0.6B` by default), epochs, learning rate, and max length, most of which can be overridden with environment variables. It also defines the output and dataset paths.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `training/fs_util.py`                  | Provides file and directory helpers, including existence checks, a confirmed delete of all files in a directory, yes/no prompts, and a numbered menu for choosing a subdirectory.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `training/low_rank_adaptation.py`      | Runs LoRA supervised fine-tuning with rank 16, alpha 32, and dropout 0.05 on the attention and MLP projection layers. It trains with the configured settings, saves the final adapter, and then evaluates on the test set.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `training/merge.py`                    | Loads the base model, applies a chosen run's LoRA adapter with PEFT, merges the weights, and saves the standalone merged model and tokenizer. It is interactive and asks which run folder to use.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `training/start.sh`                    | Checks for an active virtual environment, downloads the base model with the Hugging Face CLI, verifies the training dependencies and dataset files, optionally starts an MLflow server, runs the LoRA training, and then runs the merge step.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 ## Quickstart
 
@@ -213,20 +220,28 @@ This step depends on [DVC](https://doc.dvc.org). [Install from repository](https
 
 #### 2. Execute the data pipeline stages
 
-**Check  DVC status**:
+**Check DVC status**:
+
 ```bash
 dvc status
 ```
+
 Example output:
+
 ```plaintext
 Data and pipelines are up to date.
 ```
+
 ---
+
 **Print DVC DAG**:
+
 ```bash
 dvc dag
 ```
+
 Example output:
+
 ```plaintext
       +--------------+
       | fetch_skills |
@@ -256,60 +271,90 @@ Example output:
           | split |
           +-------+
 ```
+
 ---
+
 **Fetch skills**:
+
 ```bash
 dvc repro fetch_skills
 ```
+
 Verify execution status:
+
 ```bash
 dvc status fetch_skills
 ```
+
 Confirm skills exist locally (there must be at least one `*.md` file):
+
 ```bash
 ls .data/skills/
 ```
+
 ---
+
 **Generate seeds**:
+
 ```bash
 dvc repro seeds
 ```
+
 Verify execution status:
+
 ```bash
 dvc status seeds
 ```
+
 Confirm seeds exist locally (there must be 100 lines in `seeds.jsonl`):
+
 ```bash
 wc -l .data/seeds/seeds.jsonl
 head -n 3 .data/seeds/seeds.jsonl
 ```
+
 ---
+
 **Generate answers**:
+
 ```bash
 dvc repro generate
 ```
+
 Verify execution status:
+
 ```bash
 dvc status generate
 ```
+
 ---
+
 **Validate**:
+
 ```bash
 dvc repro validate
 ```
+
 Verify execution status:
+
 ```bash
 dvc status validate
 ```
+
 ---
+
 **Split**:
+
 ```bash
 dvc repro split
 ```
+
 Verify execution status:
+
 ```bash
 dvc status split
 ```
+
 ---
 
 ### Training
@@ -400,7 +445,6 @@ curl -X POST localhost:8000/v2/models/qwen3-skills-0.6b/generate \
 ```
 
 The lower temperature makes answers more deterministic, which generally suits grounded question answering. In a real pipeline, your retriever would fill in the context block with the relevant passages.
-
 
 ### Containerized RAG application
 

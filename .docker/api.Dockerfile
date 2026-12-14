@@ -17,8 +17,6 @@ WORKDIR /app
 
 COPY /src/inferencing ./src/inferencing
 COPY /requirements.txt ./
-COPY /tools/docker/entrypoint.sh ./
-RUN chmod +x ./entrypoint.sh
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends software-properties-common gnupg dirmngr curl ca-certificates \
@@ -34,6 +32,9 @@ ENV PATH="/opt/venv/bin:$PATH" \
 
 RUN python -m pip install --no-cache-dir -r ./requirements.txt \
     && rm -rf /var/lib/apt/lists/*
+
+COPY /tools/docker/entrypoint.sh ./
+RUN chmod +x ./entrypoint.sh
 
 EXPOSE 8000
 HEALTHCHECK --interval=5m --timeout=3s CMD curl --fail http://localhost:8000 || exit 1
