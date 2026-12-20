@@ -1,23 +1,41 @@
 # RAG application based on Ollama
 
-[![Python](https://img.shields.io/badge/python-3.12+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Git](https://img.shields.io/badge/git-2.43.0+-F1502F?logo=git&logoColor=orange)](https://git-scm.com/)
-[![Bash](https://img.shields.io/badge/Bash-5.2.21+-121011?logo=gnu-bash&logoColor=white)](https://www.gnu.org/software/bash/)
-
-[![Commitizen friendly](https://img.shields.io/badge/commitizen-friendly-brightgreen.svg)](http://commitizen.github.io/cz-cli/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-## Requirments
+A Python Retrieval-Augmented Generation (RAG) application that uses Ollama for local models, LangChain for orchestration, and Qdrant for vector search. It includes a FastAPI server with a browser UI, MCP tools, skill-based retrieval routing, a DVC pipeline that generates synthetic training data, LoRA post-training with context distillation, optional MLflow tracing, and a Triton Server container for testing models on CPU.
 
-- [Python 3.12](https://www.python.org/downloads/release/python-3120/)
-- [Git](https://git-scm.com/)
-- [uv](https://github.com/astral-sh/uv)
+## Requirements
 
-## Committing changes to the repo
+[![Python](https://img.shields.io/badge/python-3.12+-3776AB?logo=python&logoColor=white)](https://www.python.org/downloads/release/python-3120/)
+&nbsp;[![uv](https://img.shields.io/badge/uv-0.12.4+-121021?logo=uv&logoColor=white)](https://www.python.org/downloads/release/python-3120/)
+&nbsp;[![Git](https://img.shields.io/badge/git-2.43.0+-F1502F?logo=git&logoColor=orange)](https://git-scm.com/)
+&nbsp;[![Bash](https://img.shields.io/badge/Bash-5.2.21+-121021?logo=gnu-bash&logoColor=white)](https://www.gnu.org/software/bash/)
+&nbsp;[![Docker](https://img.shields.io/badge/Docker-29.10.2+-2496ED?logo=docker&logoColor=blue)](https://docs.docker.com/engine/install)
+&nbsp;[![Ollama](https://img.shields.io/badge/Ollama-0.40.25+-121021?logo=ollama&logoColor=white)](https://ollama.com/download)
+&nbsp;[![Hugging Face CLI](https://img.shields.io/badge/Hugging%20Face%20CLI-2.6.0+-FFD21E?logo=huggingface&logoColor=yellow)](https://github.com/huggingface/huggingface_hub)
+&nbsp;[![Commitizen](https://img.shields.io/badge/Commitizen-4.20.5+-804080)](https://pypi.org/project/commitizen/)
 
-Using [commitizen cli](https://pypi.org/project/commitizen/) is mandatory.
+## How it fits together
 
-## `/src` directory content
+The project has four parts that build on each other:
+
+1. **Dataset Forge** (`src/dataset_forge`) generates question-and-answer pairs for each skill using a teacher model served by Ollama, then validates and splits them.
+2. **Training** (`src/training`) fine-tunes a small base model with LoRA on those pairs and merges the adapter into a standalone model.
+3. **Testing** (`tools/triton`) serves the merged model in a CPU-only Triton container so you can check its output. Training must finish first.
+4. **Inferencing** (`src/inferencing`) runs the RAG application: it routes each question to a skill, retrieves matching documents from Qdrant, and answers with Ollama.
+
+You can run Inferencing on its own. Dataset Forge and Training are only needed if you want to build your own fine-tuned model.
+
+## Repository layout
+
+- `src/dataset_forge/`: data generation stages (`fetch_skills`, `seeds`, `generate`, `validate`, `split`)
+- `src/training/`: LoRA fine-tuning (`low_rank_adaptation.py`) and merging (`merge.py`)
+- `src/inferencing/`: FastAPI app (`api.py`), RAG logic (`app.py`), indexing (`embeddings.py`), MCP server (`mcp_server.py`), skill routing (`skill_router.py`), skill definitions (`skills.py`), and the browser UI in `static/`
+- `tools/`: Docker build and run scripts, plus the Triton startup script
+- `params.yaml`: dataset and pipeline parameters, including skill URLs and SHA-256 digests
+- `dvc.yaml` / `dvc.lock`: DVC pipeline definition and locked state
+
+### `/src` directory content
 
 ```bash
 $ tree ./src
@@ -86,6 +104,12 @@ $ tree ./src
 | `training/merge.py`                    | Loads the base model, applies a chosen run's LoRA adapter with PEFT, merges the weights, and saves the standalone merged model and tokenizer. It is interactive and asks which run folder to use.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `training/start.sh`                    | Checks for an active virtual environment, downloads the base model with the Hugging Face CLI, verifies the training dependencies and dataset files, optionally starts an MLflow server, runs the LoRA training, and then runs the merge step.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
+## Contributing
+
+Commits must follow the Conventional Commits format enforced by Commitizen.
+
+See installation instructions on the [project page](https://pypi.org/project/commitizen/).
+
 ## Quickstart
 
 **Virtual environment**
@@ -129,7 +153,7 @@ OLLAMA_EMBEDDING_MODEL="qwen3-embedding:0.6b"
 
 #### 3. **Startup script**
 
-The following startup script automatically executed the routines required to run the application.
+The following startup script automatically executes the routines required to run the application.
 
 ```bash
 # always inspect shell scripts before running them on your machine
@@ -149,8 +173,6 @@ NAME                     ID              SIZE      MODIFIED
 qwen3-embedding:0.6b     ac6da0dfba84    639 MB    46 hours ago
 qwen3:1.7b               8f68893c685c    1.4 GB    46 hours ago
 qwen3:4b                 359d7dd4bcda    2.5 GB    2 days ago
-embeddinggemma:latest    85462619ee72    621 MB    2 days ago
-gemma3n:latest           0a377808afea    9.8 GB    2 days ago
 [ok] Image 'qdrant/qdrant' already exists locally. Skipping pull.
 [i] Starting Qdrant container...
 384120eb8ea8b1266e842f5e57efab2eedf60172afb8f90ef02965c585aa4a1e
@@ -306,7 +328,7 @@ Verify execution status:
 dvc status seeds
 ```
 
-Confirm seeds exist locally (there must be 100 lines in `seeds.jsonl`):
+Confirm seeds exist locally (`seeds.jsonl` is expected to contain 100 lines per skill):
 
 ```bash
 wc -l .data/seeds/seeds.jsonl
